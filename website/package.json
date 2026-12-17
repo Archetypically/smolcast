@@ -6,12 +6,12 @@
   "license": "MIT",
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "eslint": "10.13.0",
-    "globals": "17.13.0",
-    "html-validate": "11.17.0",
-    "playwright": "1.56.1",
-    "prettier": "3.9.10",
-    "turndown": "7.2.4",
+    "eslint": "10.17.0",
+    "globals": "17.15.0",
+    "html-validate": "11.29.0",
+    "playwright": "1.66.0",
+    "prettier": "3.10.3",
+    "turndown": "7.2.5",
     "turndown-plugin-gfm": "1.0.2"
   }
 }
