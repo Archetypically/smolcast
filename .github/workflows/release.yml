@@ -2,7 +2,10 @@ name: release
 
 # Pushing a semantic version tag (v0.2.0, v0.3.0-rc.1) publishes a GitHub
 # release that the in-app updater offers (docs/systemPatterns.md §13): the exe
-# as smolcast-<version>-x86_64.exe plus its .sha256, and a build provenance
+# as smolcast-<version>-x86_64.exe plus its .sha256, the same exe in
+# smolcast-<version>-x86_64-portable.zip beside a smolcast.portable marker
+# (plan §16: the exe offers setup on a first run, the zip never does) plus
+# its .sha256, and a build provenance
 # attestation once the repository is public. The tag must match the version in
 # Cargo.toml. Builds are not Authenticode-signed yet. A release (not
 # prerelease) tag also submits the same exe to the Microsoft Store as an MSIX
@@ -35,6 +38,8 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       asset: ${{ steps.asset.outputs.name }}
       sha256: ${{ steps.asset.outputs.sha256 }}
+      portable: ${{ steps.asset.outputs.portable }}
+      portable_sha256: ${{ steps.asset.outputs.portable_sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -90,6 +95,18 @@ jobs:
           [IO.File]::WriteAllText("$PWD/dist/$name.sha256", "$hash  $name`n")
           "name=$name" >> $env:GITHUB_OUTPUT
           "sha256=$hash" >> $env:GITHUB_OUTPUT
+          # The portable build: the same exe as smolcast.exe, with the marker
+          # that keeps setup from being offered (plan §16).
+          $portable = "smolcast-$env:VERSION-x86_64-portable.zip"
+          $stage = "$env:RUNNER_TEMP\portable"
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/smolcast.exe "$stage/smolcast.exe"
+          [IO.File]::WriteAllText("$stage/smolcast.portable", "This file keeps smolcast portable: it runs from this folder and never offers setup.`r`n")
+          Compress-Archive -Path "$stage/smolcast.exe", "$stage/smolcast.portable" -DestinationPath "dist/$portable"
+          $zipHash = (Get-FileHash -Algorithm SHA256 "dist/$portable").Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText("$PWD/dist/$portable.sha256", "$zipHash  $portable`n")
+          "portable=$portable" >> $env:GITHUB_OUTPUT
+          "portable_sha256=$zipHash" >> $env:GITHUB_OUTPUT
       - name: Keep the release files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -112,12 +129,16 @@ jobs:
         with:
           name: release
           path: dist
-      # Attest and publish only the exact exe the build job hashed.
-      - name: Check the exe is the one built
+      # Attest and publish only the exact files the build job hashed.
+      - name: Check the exe and the zip are the ones built
         env:
           ASSET: ${{ needs.build.outputs.asset }}
           SHA256: ${{ needs.build.outputs.sha256 }}
-        run: echo "$SHA256  dist/$ASSET" | sha256sum --check --strict
+          PORTABLE: ${{ needs.build.outputs.portable }}
+          PORTABLE_SHA256: ${{ needs.build.outputs.portable_sha256 }}
+        run: |
+          echo "$SHA256  dist/$ASSET" | sha256sum --check --strict
+          echo "$PORTABLE_SHA256  dist/$PORTABLE" | sha256sum --check --strict
       # Lets anyone check an exe came from this workflow and tag:
       # gh attestation verify <exe> --repo Archetypically/smolcast
       # GitHub offers attestations on private repositories only under
@@ -126,7 +147,9 @@ jobs:
         if: github.event.repository.visibility == 'public'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: dist/*.exe
+          subject-path: |
+            dist/*.exe
+            dist/*.zip
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
