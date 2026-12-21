@@ -122,6 +122,19 @@ const UNKNOWN: u8 = 0;
 const REQUESTED_OFF: u8 = 1;
 const REQUESTED_ON: u8 = 2;
 
+/// Delete the Run value if it starts `exe`, for uninstall (plan §16); a
+/// value another copy of smolcast wrote is left to that copy. Returns
+/// whether it was deleted.
+pub fn remove_if_starts(exe: &std::path::Path) -> Result<bool, AutostartError> {
+    let key = open_run_key()?;
+    let quoted = format!("\"{}\"", exe.display()).to_lowercase();
+    if !read_value(&key)?.is_some_and(|command| command.to_lowercase().starts_with(&quoted)) {
+        return Ok(false);
+    }
+    check(unsafe { RegDeleteValueW(key.0, VALUE_NAME) }, "remove")?;
+    Ok(true)
+}
+
 /// Delete the Run value if present. Returns whether it existed.
 fn remove_run_value() -> Result<bool, AutostartError> {
     let key = open_run_key()?;

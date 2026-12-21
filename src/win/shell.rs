@@ -598,7 +598,7 @@ fn icon_main(rx: Receiver<IconRequest>, cancel: Arc<AtomicBool>, wake: Wake) {
 /// `icon_key` is a shell parsing name: a `.lnk` path, `shell:AppsFolder\<AUMID>`,
 /// a file or folder path, or a script interpreter, which may be a bare name
 /// such as `pwsh.exe`.
-fn extract_icon(icon_key: &str, size: u32) -> Result<IconRgba, LaunchError> {
+pub(crate) fn extract_icon(icon_key: &str, size: u32) -> Result<IconRgba, LaunchError> {
     let key = resolve_executable(icon_key).unwrap_or_else(|| wide(icon_key));
     let factory: IShellItemImageFactory =
         unsafe { SHCreateItemFromParsingName(PCWSTR(key.as_ptr()), None) }

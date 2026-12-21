@@ -31,3 +31,6 @@ MEMORY.md
 
 # task msix output (scripts/package_msix.ps1)
 /dist/
+
+# Setup walk-through pictures (tests/setup.rs); CI uploads them
+setup-screens/

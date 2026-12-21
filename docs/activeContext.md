@@ -50,6 +50,22 @@ Unicode in the path run in the file's folder; a `.cmd` given `a&b` gets
 it as one argument; a recorded hotkey registers on save; Enter on a row
 hides the palette after the spawn.
 
+## First-run setup and portable zip (2026-12-21), CI-verified only
+
+Decision 044, plan §16: a first start of the release exe opens a setup
+window in the palette's style (welcome, license, location, options,
+progress, ready) that installs to `%LOCALAPPDATA%\Programs\smolcast` with a
+Start menu shortcut, an `HKCU` Uninstall entry and the sign-in choice, and
+hands over to the installed copy; `--uninstall` removes it again. Releases
+add `smolcast-<version>-x86_64-portable.zip` (exe plus `smolcast.portable`).
+`tests/setup.rs` runs the full install and uninstall on CI's runner and
+uploads pictures of each page (`setup-screens`). Never checked on a real
+Windows 11 desktop: Mica and the rounded frame on the setup window, the
+taskbar icon, Browse…, a non-default folder (another drive, an existing
+folder with other files), a reinstall over a running installed copy,
+uninstall with "Also delete my settings", 150% and 200% scaling, high
+contrast, and SmartScreen on the first download of each form.
+
 ## Microsoft Store MSIX (2026-10-25), unverified, not set up
 
 Decision 040, plan §15: the release exe ships to the Store in an MSIX

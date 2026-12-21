@@ -426,7 +426,9 @@ scripts/
 `main.rs` imports library code as `smolcast::core`; it must not declare a second
 `mod core`. `app/model.rs` exposes a method shaped like
 `fn ui(&mut self, ctx: &egui::Context)` and must not mention `eframe::Frame`.
-Only `app/eframe_host.rs` implements `eframe::App`. This preserves the raw-winit
+Only `app/eframe_host.rs` implements `eframe::App` for the palette; the
+first-run setup and uninstall window has its own, `app/setup_host.rs` (§16),
+which never shares a process with the palette. This preserves the raw-winit
 fallback boundary.
 
 `lib.rs` and every `core` module must compile without `cfg(windows)` and without
@@ -1876,3 +1878,104 @@ version), signs in with `msstore reconfigure`, and runs
 carrying the package and commits it to certification. The CLI updates only a
 product with a published submission, so the first one is manual.
 
+## 16. First-run setup and uninstall (2026-12-21, decision 044)
+
+One exe, installed or portable. `main` decides before the palette exists:
+
+1. `--uninstall` (the Uninstall entry's command) runs the uninstall window
+   before the single-instance check, since the palette may be running, then
+   exits.
+2. After the single-instance check and the crash log,
+   `core::setup::offer_setup(win::setup::first_start(..))` decides whether
+   to show setup. Never for the Store package, a copy already in the folder
+   the Uninstall entry names, or a start with `--wait-pid`, `--login` or
+   `--after-setup`. Otherwise `--setup` always shows it (quit a running copy
+   first: a second launch exits at the single-instance check), and a start without
+   it shows it unless `smolcast.portable` is beside the exe or smolcast has
+   run before here (`config.toml` or `%LOCALAPPDATA%\smolcast` exists,
+   unless that folder holds the `uninstalled` marker).
+3. Setup's window runs its own event loop (`app/setup_host.rs`); winit allows
+   one per process, so setup never continues into the palette. It ends by
+   starting the build to run with `--wait-pid <pid> --after-setup`: the
+   installed copy, or this one after "Run without installing". That build
+   waits for this process to exit (§13) and opens the palette (decision
+   037). Without "Open smolcast now", nothing starts.
+4. Otherwise the palette starts as before. The installed copy first rewrites
+   the Uninstall entry's `DisplayVersion` and `EstimatedSize`, since updates
+   replace the exe without setup.
+
+Window. The medium palette's size (640 × 460), frameless, Mica and rounded
+corners as the palette (§12.7), in the taskbar with the exe's icon, centered.
+Colors, font and reduced motion come from `config.toml` when it exists, else
+defaults. The header row is the search bar's: the app icon (or, on pages that
+can go back, the back button) in the icon slot, the page title at search
+size, "Step n of 4" and a painted close button on the right; dragging it
+moves the window. The footer is the palette's: "smolcast" and the version on
+the left, the main action with `Enter` and the second with `Esc` on the
+right, both clickable. Pages slide like views (§12.7, Motion). Closing is
+refused while a step runs.
+
+Pages (`core::setup::SetupPage`): Welcome (two result rows: Install
+smolcast, Recommended; Run without installing, Portable), License (the MIT
+text), Install location (a path field checked by
+`core::setup::check_install_dir`, Browse… with the shell folder picker, the
+space needed), Options (Start menu shortcut on, desktop shortcut off, start
+at sign-in on), Installing (the running step over a bar), Done (an accent
+check mark that draws itself once, the summon key as key caps, "Open smolcast
+now" on). A failed step shows its message with Try Again and Back. The
+window fades in and out like the palette, Welcome's chunks rise in once, and
+held footer actions press in (DESIGN.md, Motion).
+
+Install (`win::setup::install`, on a worker thread, reporting each step):
+
+1. End other processes running the target exe (`K32EnumProcesses`,
+   `QueryFullProcessImageNameW`, `TerminateProcess`), then copy the running
+   exe to `<folder>\smolcast.exe` through `smolcast.exe.new`, renaming a
+   previous copy aside first as the updater does. Installing from the folder
+   itself skips the copy.
+2. `smolcast.lnk` in the user's Start menu Programs folder and, if chosen,
+   on the desktop (`IShellLinkW`: the exe, its folder, its icon). An
+   unticked shortcut that points at the target is removed.
+3. `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\smolcast`:
+   `DisplayName`, `DisplayVersion`, `Publisher`, `DisplayIcon`,
+   `InstallLocation`, `UninstallString` (`"<folder>\smolcast.exe"
+   --uninstall`), `URLInfoAbout`, `HelpLink`, `EstimatedSize` (KiB),
+   `NoModify`, `NoRepair`, and smolcast's own `smolcastCreatedFolder` (1 when
+   the folder did not exist before this setup, or a previous setup there
+   created it).
+4. `start_at_login` in `config.toml` (`config_edit::write_settings`;
+   created with defaults when absent, never overwritten when it does not
+   parse). The installed copy reconciles the Run key from its own path when
+   it starts (§12.7). The `uninstalled` marker is removed.
+
+Uninstall (`win::setup::uninstall`) acts only from `smolcast.exe` in the
+folder the Uninstall entry names; another copy shows "This copy isn't
+installed". After the user confirms (optionally deleting `%APPDATA%\smolcast`
+and `%LOCALAPPDATA%\smolcast`), it ends other running copies of the exe and
+removes the shortcuts that point at it, the Run value if it starts this exe,
+the updater's leftovers (`core::setup::INSTALLED_FILES`: never anything
+else), and last the Uninstall entry, so a failure part way leaves an
+uninstall to run again. Keeping settings leaves the `uninstalled` marker.
+Once uninstall has finished, closing the window by any means hands over to
+a hidden Windows PowerShell (`-EncodedCommand`, from System32, single-quoted
+paths with every kind of single quote doubled) that waits up to 30 seconds
+for the process to exit, deletes the exe, then the folder only if setup
+created it and it is empty.
+
+Keys. Enter and Esc are taken before any widget is drawn, so they act only
+as the footer's actions and never also press a focused checkbox or button;
+on Welcome, Tab, Up and Down move between the two rows. A folder picker
+failure shows under the Location field.
+
+Distribution. `release.yml` publishes the exe (setup on first run, and the
+updater's asset) and `smolcast-<version>-x86_64-portable.zip` (the exe as
+`smolcast.exe` beside `smolcast.portable`), each with a `.sha256`, both
+attested. The updater still replaces only `smolcast.exe`, so the marker and
+the Uninstall entry survive updates.
+
+Verification. `tests/setup.rs` (ignored, same opt-in as the smoke test,
+decision 029) walks setup with real keys on CI's desktop, checks the
+installed exe runs and shows the palette, the Start menu shortcut, the
+Uninstall entry, the config and the Run value, then uninstalls through the
+`UninstallString` and checks each is gone. It saves each page's window in the
+light and dark themes to `setup-screens/` (CI artifact `setup-screens`).

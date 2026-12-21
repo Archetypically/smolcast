@@ -24,15 +24,17 @@ use smolcast::app::launcher::LauncherStores;
 use smolcast::app::model::{AppEvent, AppModel, Wake};
 use smolcast::app::notice::{Notice, Severity, op};
 use smolcast::app::report_view::ReportView;
+use smolcast::app::setup_host::{self, Mode, Outcome};
 use smolcast::app::theme;
 use smolcast::core::config::{self, ConfigFile};
+use smolcast::core::setup::{self as first_run, AFTER_SETUP_FLAG, UNINSTALL_FLAG};
 use smolcast::win::clipboard::ClipboardThread;
 use smolcast::win::crash_log;
 use smolcast::win::persistence::{self, StatePaths};
 use smolcast::win::single_instance::{AcquireError, SingleInstance};
 use smolcast::win::update;
 use smolcast::win::wide;
-use smolcast::win::{appearance, autostart, package};
+use smolcast::win::{appearance, autostart, package, setup};
 
 /// Show a fatal startup error and exit. `stderr` alone cannot reach a user in a
 /// GUI-subsystem process.
@@ -50,11 +52,36 @@ fn fatal(message: &str) -> ! {
     std::process::exit(1);
 }
 
+/// Run the uninstall window, then end the process. Once uninstall has
+/// finished, the exe deletes itself after the process exits.
+fn uninstall() -> ! {
+    let Some(paths) = StatePaths::resolve() else {
+        fatal("Could not locate the AppData folders.");
+    };
+    match setup_host::run(Mode::Uninstall, paths) {
+        Ok(Outcome::RemoveSelf(created_dir)) => {
+            if let Err(e) = setup::remove_self_after_exit(created_dir.as_deref()) {
+                fatal(&format!(
+                    "smolcast is uninstalled, but its exe could not be deleted ({e}). Delete it by hand."
+                ));
+            }
+        }
+        Ok(Outcome::Start(_) | Outcome::Quit) => {}
+        Err(e) => fatal(&format!("Uninstall failed to start: {e}")),
+    }
+    std::process::exit(0);
+}
+
 fn main() -> eframe::Result {
     // 1. Single instance, acquired before any UI or resource (§5.1). A second
     //    launch exits code 0 silently; the guard is held until run_native returns.
     //    A build started by the updater first waits for the old one to exit (§13).
     update::wait_for_previous_instance();
+    // Uninstall (plan §16) comes before the single-instance check: the
+    // palette may be running, and uninstall closes it.
+    if std::env::args().skip(1).any(|arg| arg == UNINSTALL_FLAG) {
+        uninstall();
+    }
     let _instance = match SingleInstance::acquire() {
         Ok(instance) => instance,
         Err(AcquireError::AlreadyRunning) => std::process::exit(0),
@@ -71,6 +98,29 @@ fn main() -> eframe::Result {
     let windows = crash_log::windows_label();
     crash_log::install(paths.crash_log.clone(), windows.clone());
     let report = ReportView::new(windows, crash_log::last_crash(&paths.crash_log));
+
+    // First-run setup (plan §16, decision 044): a first start by the user
+    // offers to install. The palette cannot share this process with the
+    // setup window (one event loop per process), so setup ends by starting
+    // the build to run, which waits for this process to exit.
+    if first_run::offer_setup(setup::first_start(&paths)) {
+        match setup_host::run(Mode::Install, paths.clone()) {
+            Ok(Outcome::Start(exe)) => {
+                if let Err(e) = setup::start(&exe) {
+                    fatal(&format!(
+                        "smolcast could not start from {}: {e}",
+                        exe.display()
+                    ));
+                }
+            }
+            Ok(Outcome::RemoveSelf(_) | Outcome::Quit) => {}
+            Err(e) => fatal(&format!("Setup failed to start: {e}")),
+        }
+        std::process::exit(0);
+    }
+    // After an update replaced the installed exe, Installed apps shows its
+    // version.
+    setup::refresh_uninstall_entry();
 
     // 3. Config bootstrap (§2.1, §10.2): a malformed file yields safe defaults,
     //    no scripts, a visible error notice, and a forced palette.
@@ -107,10 +157,13 @@ fn main() -> eframe::Result {
     // a start at sign-in (the Run entry's flag or the Store package's
     // startup task) or by the updater stays in the tray. A config error
     // forces it either way (decision 037).
+    // A start by setup opens the palette too, though it also waits.
+    let args: Vec<String> = std::env::args().skip(1).collect();
     let quiet_start = package::started_at_login()
-        || std::env::args()
-            .skip(1)
-            .any(|arg| arg == autostart::LOGIN_FLAG || arg == update::WAIT_PID_FLAG);
+        || (args
+            .iter()
+            .any(|arg| arg == autostart::LOGIN_FLAG || arg == update::WAIT_PID_FLAG)
+            && !args.iter().any(|arg| arg == AFTER_SETUP_FLAG));
     let force_visible = config_failed || !quiet_start;
 
     // 4. Shared egui context and event channel (§1.2). Producers clone the
