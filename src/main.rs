@@ -59,8 +59,8 @@ fn uninstall() -> ! {
         fatal("Could not locate the AppData folders.");
     };
     match setup_host::run(Mode::Uninstall, paths) {
-        Ok(Outcome::RemoveSelf) => {
-            if let Err(e) = setup::remove_self_after_exit() {
+        Ok(Outcome::RemoveSelf(created_dir)) => {
+            if let Err(e) = setup::remove_self_after_exit(created_dir.as_deref()) {
                 fatal(&format!(
                     "smolcast is uninstalled, but its exe could not be deleted ({e}). Delete it by hand."
                 ));
@@ -113,7 +113,7 @@ fn main() -> eframe::Result {
                     ));
                 }
             }
-            Ok(Outcome::RemoveSelf | Outcome::Quit) => {}
+            Ok(Outcome::RemoveSelf(_) | Outcome::Quit) => {}
             Err(e) => fatal(&format!("Setup failed to start: {e}")),
         }
         std::process::exit(0);

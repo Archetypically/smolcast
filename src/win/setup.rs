@@ -17,7 +17,7 @@ use windows::Win32::System::Com::{
 use windows::Win32::System::ProcessStatus::K32EnumProcesses;
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, KEY_SET_VALUE, REG_DWORD, REG_OPTION_NON_VOLATILE, REG_SZ,
-    RRF_RT_REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegSetValueExW,
+    RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegCloseKey, RegCreateKeyExW, RegDeleteTreeW, RegSetValueExW,
 };
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
@@ -32,8 +32,8 @@ use windows::core::{Interface, PCWSTR, PWSTR};
 use crate::core::config::{self, Settings};
 use crate::core::config_edit;
 use crate::core::setup::{
-    self, AFTER_SETUP_FLAG, EXE_NAME, FirstStart, INSTALLED_FILES, PORTABLE_MARKER, RegValue,
-    SETUP_FLAG, SHORTCUT_NAME, UNINSTALL_KEY, UNINSTALLED_MARKER,
+    self, AFTER_SETUP_FLAG, CREATED_FOLDER_VALUE, EXE_NAME, FirstStart, INSTALLED_FILES,
+    PORTABLE_MARKER, RegValue, SETUP_FLAG, SHORTCUT_NAME, UNINSTALL_KEY, UNINSTALLED_MARKER,
 };
 use crate::win::persistence::{StatePaths, atomic_write};
 use crate::win::shell::ComApartment;
@@ -57,10 +57,7 @@ pub fn first_start(paths: &StatePaths) -> FirstStart {
             .is_some_and(|dir| dir.join(PORTABLE_MARKER).exists()),
         used_before: (paths.config.exists() || local_state(paths).is_some_and(|dir| dir.exists()))
             && !local_state(paths).is_some_and(|dir| dir.join(UNINSTALLED_MARKER).exists()),
-        installed_here: exe_dir
-            .as_ref()
-            .zip(installed_location())
-            .is_some_and(|(dir, installed)| setup::same_path(&dir.to_string_lossy(), &installed)),
+        installed_here: is_installed_copy(),
         relaunched: has(WAIT_PID_FLAG) || has(autostart::LOGIN_FLAG) || has(AFTER_SETUP_FLAG),
         asked: has(SETUP_FLAG),
     }
@@ -134,9 +131,17 @@ pub fn install(
     let dir = PathBuf::from(&choices.dir);
     let target = dir.join(EXE_NAME);
 
-    // Another smolcast running from the target holds it open.
+    // Whether uninstall may remove the folder: setup creates it now, or a
+    // setup before this one did.
+    let created_folder = !dir.exists()
+        || (installed_location()
+            .is_some_and(|installed| setup::same_path(&installed, &choices.dir))
+            && created_folder());
     if !setup::same_path(&source.to_string_lossy(), &target.to_string_lossy()) {
         progress(Step::Copying);
+        // A copy in the target still running holds it open. This process
+        // holds the single-instance mutex, so that can only be one started
+        // in another Windows session.
         close_others(&target);
         std::fs::create_dir_all(&dir)
             .map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
@@ -162,8 +167,12 @@ pub fn install(
     }
 
     progress(Step::Registering);
-    write_uninstall_entry(&setup::uninstall_values(&choices.dir, exe_size()))
-        .map_err(|code| format!("Could not add smolcast to Installed apps (error {code})."))?;
+    write_uninstall_entry(&setup::uninstall_values(
+        &choices.dir,
+        exe_size(),
+        created_folder,
+    ))
+    .map_err(|code| format!("Could not add smolcast to Installed apps (error {code})."))?;
 
     // The installed copy reconciles the Run key with this setting when it
     // starts (plan §12.7), from its own path. Writing the config also marks
@@ -277,12 +286,27 @@ pub fn installed_location() -> Option<String> {
 /// entry's version and size up to date. Only the installed copy does this; a
 /// portable copy elsewhere leaves the entry alone.
 pub fn refresh_uninstall_entry() {
-    let (Some(dir), Some(installed)) = (current_dir(), installed_location()) else {
-        return;
-    };
-    if setup::same_path(&dir.to_string_lossy(), &installed) {
+    if is_installed_copy() {
         let _ = write_uninstall_entry(&setup::refreshed_values(exe_size()));
     }
+}
+
+/// Whether the Uninstall entry says setup created the install folder.
+fn created_folder() -> bool {
+    let key = wide(UNINSTALL_KEY);
+    let name = wide(CREATED_FOLDER_VALUE);
+    let mut value = 0u32;
+    let mut bytes = size_of::<u32>() as u32;
+    read_value(
+        HKEY_CURRENT_USER,
+        PCWSTR(key.as_ptr()),
+        PCWSTR(name.as_ptr()),
+        RRF_RT_REG_DWORD,
+        (&mut value as *mut u32).cast(),
+        &mut bytes,
+    )
+    .is_some()
+        && value == 1
 }
 
 /// Closes the key on drop.
@@ -453,25 +477,40 @@ fn image_path(process: &Process) -> Option<String> {
     Some(String::from_utf16_lossy(&buffer[..len as usize]))
 }
 
-/// Whether this exe is the installed copy, so uninstall may act. Uninstall
-/// from any other copy would remove an install it is not part of.
+/// Whether this exe is the installed copy: `smolcast.exe` in the folder the
+/// Uninstall entry names. Uninstall acts only from it; from any other copy
+/// it would remove an install that copy is not part of.
 pub fn is_installed_copy() -> bool {
-    current_dir()
-        .zip(installed_location())
-        .is_some_and(|(dir, installed)| setup::same_path(&dir.to_string_lossy(), &installed))
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let named = exe
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case(EXE_NAME));
+    named
+        && exe
+            .parent()
+            .zip(installed_location())
+            .is_some_and(|(dir, installed)| setup::same_path(&dir.to_string_lossy(), &installed))
 }
 
-/// Remove the installed copy: other running copies, shortcuts, the sign-in
-/// entry, the Uninstall entry, the files setup put in the folder (never
-/// anything else), and, if asked, settings and history. The running exe is
-/// deleted by [`remove_self_after_exit`] once this process ends.
+/// Remove the installed copy: other running copies, shortcuts, its sign-in
+/// entry, the files setup put in the folder (never anything else), if asked
+/// settings and history, and last the Uninstall entry, so a failure part way
+/// leaves an uninstall to run again. Returns the install folder if setup
+/// created it, for [`remove_self_after_exit`], which deletes the running exe
+/// once this process ends.
 pub fn uninstall(
     paths: &StatePaths,
     remove_data: bool,
     mut progress: impl FnMut(Step),
-) -> Result<(), String> {
+) -> Result<Option<PathBuf>, String> {
+    if !is_installed_copy() {
+        return Err("This copy of smolcast is not the installed one.".to_owned());
+    }
     let exe = std::env::current_exe().map_err(|e| format!("Could not find smolcast.exe: {e}"))?;
     let dir = exe.parent().map(Path::to_owned).unwrap_or_default();
+    let created = created_folder().then(|| dir.clone());
 
     progress(Step::Removing);
     close_others(&exe);
@@ -482,9 +521,8 @@ pub fn uninstall(
             }
         }
     }
-    autostart::remove().map_err(|e| format!("Could not remove the sign-in entry: {e}"))?;
-    remove_uninstall_entry()
-        .map_err(|code| format!("Could not remove smolcast from Installed apps (error {code})."))?;
+    autostart::remove_if_starts(&exe)
+        .map_err(|e| format!("Could not remove the sign-in entry: {e}"))?;
     for name in INSTALLED_FILES.iter().filter(|&&name| name != EXE_NAME) {
         let _ = std::fs::remove_file(dir.join(name));
     }
@@ -505,18 +543,20 @@ pub fn uninstall(
             }
         }
     }
-    Ok(())
+    remove_uninstall_entry()
+        .map_err(|code| format!("Could not remove smolcast from Installed apps (error {code})."))?;
+    Ok(created)
 }
 
-/// Delete the running exe, and its folder if that is then empty, once this
-/// process has exited, through a hidden PowerShell that waits for it.
-pub fn remove_self_after_exit() -> std::io::Result<()> {
+/// Delete the running exe once this process has exited, then `created_dir`
+/// if it is empty, through a hidden PowerShell that waits for the exit.
+pub fn remove_self_after_exit(created_dir: Option<&Path>) -> std::io::Result<()> {
     let exe = std::env::current_exe()?;
-    let dir = exe.parent().map(Path::to_owned).unwrap_or_default();
+    let created_dir = created_dir.map(|dir| dir.to_string_lossy().into_owned());
     let script = setup::cleanup_script(
         std::process::id(),
         &exe.to_string_lossy(),
-        &dir.to_string_lossy(),
+        created_dir.as_deref(),
     );
     let powershell = known_folder(&FOLDERID_System)
         .map(|system| system.join("WindowsPowerShell\\v1.0\\powershell.exe"))

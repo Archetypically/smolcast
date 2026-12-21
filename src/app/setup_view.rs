@@ -6,11 +6,11 @@
 //!
 //! The view only draws and collects choices; `setup_host` runs the work.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use egui::emath::TSTransform;
-use egui::{Align, FontId, Key, Layout, RichText, Sense, TextureHandle, Vec2};
+use egui::{Align, FontId, Key, Layout, Modifiers, RichText, Sense, TextureHandle, Vec2};
 
 use crate::core::motion::{self as timing, NAVIGATE};
 use crate::core::setup::{self, FolderProblem, SetupPage};
@@ -48,7 +48,9 @@ pub enum Action {
 pub enum Progress {
     Step(Step),
     Failed(String),
-    Finished,
+    /// Done: the installed exe after an install; after an uninstall, the
+    /// install folder if setup created it.
+    Finished(Option<PathBuf>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -89,6 +91,10 @@ pub struct SetupView {
     /// When the page last changed, and whether forward, for the slide.
     navigated: Option<(Instant, bool)>,
     epoch_due: bool,
+    /// Why the folder picker failed, shown on the Location page.
+    browse_error: Option<String>,
+    /// Tab this frame, taken on Welcome to move between its rows.
+    tab: bool,
 }
 
 impl SetupView {
@@ -135,6 +141,8 @@ impl SetupView {
             error: None,
             navigated: None,
             epoch_due: false,
+            browse_error: None,
+            tab: false,
         }
     }
 
@@ -151,21 +159,18 @@ impl SetupView {
         }
     }
 
-    /// Whether uninstall has removed everything but the running exe.
-    pub fn finished(&self) -> bool {
-        matches!(
-            self.flow,
-            Flow::Uninstall {
-                page: UninstallPage::Removed,
-                ..
+    /// What the folder picker returned: a folder (checked on Next like a
+    /// typed one), nothing when cancelled, or why it failed.
+    pub fn browsed(&mut self, result: Result<Option<String>, String>) {
+        self.browse_error = None;
+        match result {
+            Ok(Some(chosen)) => {
+                if let Flow::Install { dir, .. } = &mut self.flow {
+                    *dir = chosen;
+                }
             }
-        )
-    }
-
-    /// A folder chosen in the picker.
-    pub fn set_dir(&mut self, chosen: String) {
-        if let Flow::Install { dir, .. } = &mut self.flow {
-            *dir = chosen;
+            Ok(None) => {}
+            Err(message) => self.browse_error = Some(message),
         }
     }
 
@@ -190,7 +195,7 @@ impl SetupView {
                 self.step = Some((step, done));
             }
             Progress::Failed(message) => self.error = Some(message),
-            Progress::Finished => match &mut self.flow {
+            Progress::Finished(_) => match &mut self.flow {
                 Flow::Install { page, .. } => {
                     *page = SetupPage::Done;
                     self.navigated = Some((Instant::now(), true));
@@ -205,6 +210,24 @@ impl SetupView {
 
     /// Draw the window's content and return what the host should do.
     pub fn ui(&mut self, ui: &mut egui::Ui) -> Option<Action> {
+        // Enter and Esc belong to the footer's actions, so take them before
+        // any widget is made: egui would otherwise also read them as a press
+        // of the focused checkbox or button. On Welcome, Tab moves between
+        // the rows, not egui's focus.
+        let welcome = matches!(
+            self.flow,
+            Flow::Install {
+                page: SetupPage::Welcome,
+                ..
+            }
+        );
+        let (enter, esc) = ui.input_mut(|i| {
+            self.tab = welcome && i.consume_key(Modifiers::NONE, Key::Tab);
+            (
+                i.consume_key(Modifiers::NONE, Key::Enter),
+                i.consume_key(Modifiers::NONE, Key::Escape),
+            )
+        });
         let mut action = None;
         let can_back = self.can_back();
         let back_pressed = self.header(ui, can_back, &mut action);
@@ -232,8 +255,6 @@ impl SetupView {
         ui.add_space(slack);
         theme::divider(ui);
         let (primary, secondary) = self.footer(ui);
-        let enter = ui.input(|i| i.key_pressed(Key::Enter));
-        let esc = ui.input(|i| i.key_pressed(Key::Escape));
         if primary || (enter && !self.busy()) {
             self.primary(&mut action);
         } else if secondary || back_pressed || (esc && !self.busy()) {
@@ -347,15 +368,26 @@ impl SetupView {
 
     fn body(&mut self, ui: &mut egui::Ui, action: &mut Option<Action>) {
         if let Some(error) = &self.error {
+            let lead = match self.flow {
+                Flow::Install { .. } => {
+                    "Nothing was lost, and running setup again finishes the job."
+                }
+                Flow::Uninstall { .. } => {
+                    "Some of smolcast is still here. Uninstall it again from Settings > Apps \
+                     > Installed apps to finish."
+                }
+            };
             theme::inset(ui, |ui| {
                 ui.add_space(theme::SECTION_GAP);
-                ui.label("Nothing was lost, and running setup again finishes the job.");
+                ui.label(lead);
                 ui.add_space(theme::SECTION_GAP);
                 ui.label(RichText::new(error).small().color(theme::ERROR));
             });
             return;
         }
         let exe_bytes = self.exe_bytes;
+        let browse_error = self.browse_error.as_deref();
+        let tab = self.tab;
         let step = self.step;
         let icon = self.big_icon.clone();
         match &mut self.flow {
@@ -368,9 +400,9 @@ impl SetupView {
                 start_at_login,
                 launch,
             } => match page {
-                SetupPage::Welcome => welcome(ui, icon.as_ref(), selected, action),
+                SetupPage::Welcome => welcome(ui, icon.as_ref(), selected, tab, action),
                 SetupPage::License => license(ui),
-                SetupPage::Location => location(ui, dir, exe_bytes, action),
+                SetupPage::Location => location(ui, dir, exe_bytes, browse_error, action),
                 SetupPage::Options => options(ui, start_menu, desktop, start_at_login),
                 SetupPage::Installing => working(ui, step, INSTALL_STEPS),
                 SetupPage::Done => done(ui, launch),
@@ -546,25 +578,21 @@ impl SetupView {
     }
 
     fn install_action(&self) -> Option<Action> {
-        self_install_action(&self.flow)
-    }
-}
-
-fn self_install_action(flow: &Flow) -> Option<Action> {
-    match flow {
-        Flow::Install {
-            dir,
-            start_menu,
-            desktop,
-            start_at_login,
-            ..
-        } => Some(Action::Install(InstallChoices {
-            dir: dir.clone(),
-            start_menu: *start_menu,
-            desktop: *desktop,
-            start_at_login: *start_at_login,
-        })),
-        Flow::Uninstall { .. } => None,
+        match &self.flow {
+            Flow::Install {
+                dir,
+                start_menu,
+                desktop,
+                start_at_login,
+                ..
+            } => Some(Action::Install(InstallChoices {
+                dir: dir.clone(),
+                start_menu: *start_menu,
+                desktop: *desktop,
+                start_at_login: *start_at_login,
+            })),
+            Flow::Uninstall { .. } => None,
+        }
     }
 }
 
@@ -586,6 +614,7 @@ fn welcome(
     ui: &mut egui::Ui,
     icon: Option<&TextureHandle>,
     selected: &mut usize,
+    tab: bool,
     action: &mut Option<Action>,
 ) {
     theme::inset(ui, |ui| {
@@ -609,8 +638,15 @@ fn welcome(
         ui.add_space(2.0 * theme::SECTION_GAP);
     });
 
-    let down = ui.input(|i| i.key_pressed(Key::ArrowDown) || i.key_pressed(Key::Tab));
-    let up = ui.input(|i| i.key_pressed(Key::ArrowUp));
+    let (down, up) = ui.input_mut(|i| {
+        (
+            i.consume_key(Modifiers::NONE, Key::ArrowDown),
+            i.consume_key(Modifiers::NONE, Key::ArrowUp),
+        )
+    });
+    if tab {
+        *selected = (*selected + 1) % ROWS;
+    }
     if down {
         *selected = (*selected + 1).min(ROWS - 1);
     }
@@ -691,7 +727,13 @@ fn license(ui: &mut egui::Ui) {
     });
 }
 
-fn location(ui: &mut egui::Ui, dir: &mut String, exe_bytes: u64, action: &mut Option<Action>) {
+fn location(
+    ui: &mut egui::Ui,
+    dir: &mut String,
+    exe_bytes: u64,
+    browse_error: Option<&str>,
+    action: &mut Option<Action>,
+) {
     theme::inset(ui, |ui| {
         ui.add_space(theme::SECTION_GAP);
         ui.label("smolcast will be installed in this folder:");
@@ -713,6 +755,9 @@ fn location(ui: &mut egui::Ui, dir: &mut String, exe_bytes: u64, action: &mut Op
             }
         });
         ui.add_space(4.0);
+        if let Some(error) = browse_error {
+            ui.label(RichText::new(error).small().color(theme::WARNING));
+        }
         match setup::check_install_dir(dir) {
             Err(FolderProblem::Empty) | Ok(_) => {}
             Err(problem) => {

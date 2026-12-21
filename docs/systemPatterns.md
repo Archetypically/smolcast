@@ -1889,7 +1889,8 @@ One exe, installed or portable. `main` decides before the palette exists:
    `core::setup::offer_setup(win::setup::first_start(..))` decides whether
    to show setup. Never for the Store package, a copy already in the folder
    the Uninstall entry names, or a start with `--wait-pid`, `--login` or
-   `--after-setup`. Otherwise `--setup` always shows it, and a start without
+   `--after-setup`. Otherwise `--setup` always shows it (quit a running copy
+   first: a second launch exits at the single-instance check), and a start without
    it shows it unless `smolcast.portable` is beside the exe or smolcast has
    run before here (`config.toml` or `%LOCALAPPDATA%\smolcast` exists,
    unless that folder holds the `uninstalled` marker).
@@ -1937,22 +1938,32 @@ Install (`win::setup::install`, on a worker thread, reporting each step):
    `DisplayName`, `DisplayVersion`, `Publisher`, `DisplayIcon`,
    `InstallLocation`, `UninstallString` (`"<folder>\smolcast.exe"
    --uninstall`), `URLInfoAbout`, `HelpLink`, `EstimatedSize` (KiB),
-   `NoModify` and `NoRepair`.
+   `NoModify`, `NoRepair`, and smolcast's own `smolcastCreatedFolder` (1 when
+   the folder did not exist before this setup, or a previous setup there
+   created it).
 4. `start_at_login` in `config.toml` (`config_edit::write_settings`;
    created with defaults when absent, never overwritten when it does not
    parse). The installed copy reconciles the Run key from its own path when
    it starts (§12.7). The `uninstalled` marker is removed.
 
-Uninstall (`win::setup::uninstall`) acts only from the copy in the folder
-the Uninstall entry names; another copy shows "This copy isn't installed".
-After the user confirms (optionally deleting `%APPDATA%\smolcast` and
-`%LOCALAPPDATA%\smolcast`), it ends other running copies of the exe, removes
-the shortcuts that point at it, the Run value, the Uninstall entry, and the
-files setup may have put in the folder (`core::setup::INSTALLED_FILES`:
-never anything else). Keeping settings leaves the `uninstalled` marker. When
-the window closes, a hidden Windows PowerShell (`-EncodedCommand`, from
-System32) waits for the process to exit, deletes the exe, then the folder
-only if it is empty.
+Uninstall (`win::setup::uninstall`) acts only from `smolcast.exe` in the
+folder the Uninstall entry names; another copy shows "This copy isn't
+installed". After the user confirms (optionally deleting `%APPDATA%\smolcast`
+and `%LOCALAPPDATA%\smolcast`), it ends other running copies of the exe and
+removes the shortcuts that point at it, the Run value if it starts this exe,
+the updater's leftovers (`core::setup::INSTALLED_FILES`: never anything
+else), and last the Uninstall entry, so a failure part way leaves an
+uninstall to run again. Keeping settings leaves the `uninstalled` marker.
+Once uninstall has finished, closing the window by any means hands over to
+a hidden Windows PowerShell (`-EncodedCommand`, from System32, single-quoted
+paths with every kind of single quote doubled) that waits up to 30 seconds
+for the process to exit, deletes the exe, then the folder only if setup
+created it and it is empty.
+
+Keys. Enter and Esc are taken before any widget is drawn, so they act only
+as the footer's actions and never also press a focused checkbox or button;
+on Welcome, Tab, Up and Down move between the two rows. A folder picker
+failure shows under the Location field.
 
 Distribution. `release.yml` publishes the exe (setup on first run, and the
 updater's asset) and `smolcast-<version>-x86_64-portable.zip` (the exe as

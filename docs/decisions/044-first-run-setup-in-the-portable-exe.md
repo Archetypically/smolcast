@@ -68,14 +68,16 @@ keeps a portable copy portable and an installed one installed.
 
 - A copy that has run before (its config or local state folder exists) is
   never interrupted by setup after it updates. `smolcast.exe --setup`
-  offers it on purpose.
+  offers it on purpose, once the running copy has quit.
 - Uninstall that keeps settings leaves an `uninstalled` marker in
   `%LOCALAPPDATA%\smolcast`, so the next download offers setup again.
 - Uninstall ends other running copies of the installed exe
   (`TerminateProcess`; state files are replaced atomically, §10.5), and the
   exe deletes itself after the window closes through a hidden PowerShell
   that waits for the process to exit. Without admin rights there is no
-  delete-on-reboot.
+  delete-on-reboot. The folder goes only if setup created it and it is
+  empty, and the Uninstall entry goes last, so a failed uninstall can be
+  run again.
 - The installed copy refreshes the Uninstall entry's version and size on
   each start, since updates replace the exe without setup.
 - `tests/setup.rs` drives the whole flow on CI's disposable desktop and

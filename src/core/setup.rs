@@ -24,6 +24,11 @@ pub const UNINSTALL_FLAG: &str = "--uninstall";
 pub const AFTER_SETUP_FLAG: &str = "--after-setup";
 /// The per-user Uninstall entry, under `HKEY_CURRENT_USER`.
 pub const UNINSTALL_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\smolcast";
+/// Our own value in the Uninstall entry: 1 when setup created the install
+/// folder, so uninstall removes the folder only then (never a folder that
+/// was already there, such as one the user picked, or Downloads for an
+/// install in place).
+pub const CREATED_FOLDER_VALUE: &str = "smolcastCreatedFolder";
 /// The shortcut setup adds to the Start menu and, if asked, the desktop.
 pub const SHORTCUT_NAME: &str = "smolcast.lnk";
 /// The installed exe's file name, whatever the download was called.
@@ -146,7 +151,11 @@ pub enum RegValue {
 /// The Uninstall entry's values for an exe installed in `dir`, `exe_bytes`
 /// long. Settings > Apps shows the name, publisher, version and size, and its
 /// Uninstall button runs `UninstallString`.
-pub fn uninstall_values(dir: &str, exe_bytes: u64) -> Vec<(&'static str, RegValue)> {
+pub fn uninstall_values(
+    dir: &str,
+    exe_bytes: u64,
+    created_folder: bool,
+) -> Vec<(&'static str, RegValue)> {
     let exe = format!("{dir}\\{EXE_NAME}");
     let text = |s: &str| RegValue::Text(s.to_owned());
     vec![
@@ -164,6 +173,10 @@ pub fn uninstall_values(dir: &str, exe_bytes: u64) -> Vec<(&'static str, RegValu
         ("EstimatedSize", RegValue::Number(size_kib(exe_bytes))),
         ("NoModify", RegValue::Number(1)),
         ("NoRepair", RegValue::Number(1)),
+        (
+            CREATED_FOLDER_VALUE,
+            RegValue::Number(created_folder.into()),
+        ),
     ]
 }
 
@@ -185,15 +198,10 @@ fn size_kib(bytes: u64) -> u32 {
 }
 
 /// Files setup may put in the install folder, and the only ones uninstall
-/// deletes there: the exe, the updater's leftovers (decision 019), and a
-/// marker. The folder itself goes only if it is then empty, so choosing an
-/// existing folder such as `C:\Tools` never loses anything else in it.
-pub const INSTALLED_FILES: [&str; 4] = [
-    EXE_NAME,
-    "smolcast.exe.old",
-    "smolcast.exe.new",
-    PORTABLE_MARKER,
-];
+/// deletes there: the exe and the updater's leftovers (decision 019). The
+/// folder itself goes only if setup created it and it is then empty, so
+/// choosing an existing folder such as `C:\Tools` never loses anything.
+pub const INSTALLED_FILES: [&str; 3] = [EXE_NAME, "smolcast.exe.old", "smolcast.exe.new"];
 
 /// Megabytes to one decimal, for "Space required".
 pub fn megabytes(bytes: u64) -> String {
@@ -222,23 +230,40 @@ pub fn encode_powershell(script: &str) -> String {
     out
 }
 
-/// A PowerShell single-quoted string literal: only `'` needs doubling.
+/// A PowerShell single-quoted string literal. PowerShell ends such a string
+/// at `'` and at the typographic single quotes too (U+2018 to U+201B), as
+/// in a folder named O’Brien; each is escaped by doubling it.
 pub fn powershell_literal(text: &str) -> String {
-    format!("'{}'", text.replace('\'', "''"))
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('\'');
+    for c in text.chars() {
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
+            out.push(c);
+        }
+        out.push(c);
+    }
+    out.push('\'');
+    out
 }
 
 /// The script that removes the installed exe once uninstall's process `pid`
-/// has exited (a running exe cannot be deleted), then the folder if it is
-/// empty. A folder with anything else in it stays.
-pub fn cleanup_script(pid: u32, exe: &str, dir: &str) -> String {
-    format!(
-        "Wait-Process -Id {pid} -ErrorAction SilentlyContinue; \
-         Remove-Item -LiteralPath {} -Force -ErrorAction SilentlyContinue; \
-         if (-not (Get-ChildItem -LiteralPath {dir_literal} -Force -ErrorAction SilentlyContinue)) \
-         {{ Remove-Item -LiteralPath {dir_literal} -ErrorAction SilentlyContinue }}",
+/// has exited (a running exe cannot be deleted), then `created_dir`, the
+/// folder setup created, if it is empty. It waits at most 30 seconds, so a
+/// stuck or reused process id cannot keep it running.
+pub fn cleanup_script(pid: u32, exe: &str, created_dir: Option<&str>) -> String {
+    let mut script = format!(
+        "Wait-Process -Id {pid} -Timeout 30 -ErrorAction SilentlyContinue; \
+         Remove-Item -LiteralPath {} -Force -ErrorAction SilentlyContinue",
         powershell_literal(exe),
-        dir_literal = powershell_literal(dir),
-    )
+    );
+    if let Some(dir) = created_dir {
+        let dir = powershell_literal(dir);
+        script.push_str(&format!(
+            "; if (-not (Get-ChildItem -LiteralPath {dir} -Force -ErrorAction SilentlyContinue)) \
+             {{ Remove-Item -LiteralPath {dir} -ErrorAction SilentlyContinue }}"
+        ));
+    }
+    script
 }
 
 /// The installer's pages, in order. Install runs between Options and Done.
@@ -400,6 +425,7 @@ mod tests {
         let values = uninstall_values(
             "C:\\Users\\me\\AppData\\Local\\Programs\\smolcast",
             8_000_001,
+            true,
         );
         let get = |name: &str| values.iter().find(|(n, _)| *n == name).map(|(_, v)| v);
         assert_eq!(
@@ -410,6 +436,7 @@ mod tests {
             ))
         );
         assert_eq!(get("EstimatedSize"), Some(&RegValue::Number(7813)));
+        assert_eq!(get(CREATED_FOLDER_VALUE), Some(&RegValue::Number(1)));
         assert_eq!(
             get("DisplayVersion"),
             Some(&RegValue::Text(env!("CARGO_PKG_VERSION").to_owned()))
@@ -438,9 +465,16 @@ mod tests {
         assert_eq!(encode_powershell("a"), "YQA=");
         assert_eq!(encode_powershell("abc"), "YQBiAGMA");
         assert_eq!(powershell_literal("C:\\it's"), "'C:\\it''s'");
-        let script = cleanup_script(42, "C:\\x\\smolcast.exe", "C:\\x");
-        assert!(script.starts_with("Wait-Process -Id 42 "));
+        assert_eq!(
+            powershell_literal("O\u{2019}Brien"),
+            "'O\u{2019}\u{2019}Brien'"
+        );
+        let script = cleanup_script(42, "C:\\x\\smolcast.exe", Some("C:\\x"));
+        assert!(script.starts_with("Wait-Process -Id 42 -Timeout 30 "));
         assert!(script.contains("-LiteralPath 'C:\\x\\smolcast.exe' -Force"));
+        assert!(script.contains("Get-ChildItem -LiteralPath 'C:\\x'"));
+        // A folder setup did not create is never removed.
+        assert!(!cleanup_script(42, "C:\\x\\smolcast.exe", None).contains("Get-ChildItem"));
     }
 
     #[test]

@@ -28,8 +28,9 @@ use crate::win::{appearance, file_dialog, setup};
 pub enum Outcome {
     /// Start this exe in this one's place.
     Start(PathBuf),
-    /// Uninstalled: delete this exe once the process exits.
-    RemoveSelf,
+    /// Uninstalled: delete this exe once the process exits, then the folder
+    /// setup created, if any, when it is empty.
+    RemoveSelf(Option<PathBuf>),
     Quit,
 }
 
@@ -129,7 +130,7 @@ struct SetupApp {
     /// The running install or uninstall.
     work: Option<Receiver<Progress>>,
     /// The installed exe, once install has finished.
-    installed: Arc<Mutex<Option<PathBuf>>>,
+    installed: Option<PathBuf>,
     browse: Option<Receiver<Result<Option<String>, String>>>,
 }
 
@@ -195,38 +196,43 @@ impl SetupApp {
             frame_theme: None,
             outcome,
             work: None,
-            installed: Arc::new(Mutex::new(None)),
+            installed: None,
             browse: None,
         }
     }
 
     fn finish(&self, ctx: &Context, outcome: Outcome) {
-        if let Ok(mut slot) = self.outcome.lock() {
-            *slot = outcome;
-        }
+        self.set_outcome(outcome);
         ctx.send_viewport_cmd(ViewportCommand::Close);
     }
 
     fn poll(&mut self) {
-        if let Some(rx) = &self.work {
-            while let Ok(progress) = rx.try_recv() {
-                let finished = matches!(progress, Progress::Finished | Progress::Failed(_));
-                self.view.progress(progress);
-                if finished {
+        while let Some(progress) = self.work.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            match &progress {
+                Progress::Step(_) => {}
+                Progress::Failed(_) => self.work = None,
+                Progress::Finished(path) => {
                     self.work = None;
-                    break;
+                    match self.mode {
+                        Mode::Install => self.installed.clone_from(path),
+                        // Once uninstall has removed the rest, however the
+                        // window then closes (Done, Alt+F4, the taskbar), the
+                        // exe goes too.
+                        Mode::Uninstall => self.set_outcome(Outcome::RemoveSelf(path.clone())),
+                    }
                 }
             }
+            self.view.progress(progress);
         }
-        if let Some(rx) = &self.browse
-            && let Ok(result) = rx.try_recv()
-        {
+        if let Some(result) = self.browse.as_ref().and_then(|rx| rx.try_recv().ok()) {
             self.browse = None;
-            match result {
-                Ok(Some(dir)) => self.view.set_dir(dir),
-                Ok(None) => {}
-                Err(message) => self.view.progress(Progress::Failed(message)),
-            }
+            self.view.browsed(result);
+        }
+    }
+
+    fn set_outcome(&self, outcome: Outcome) {
+        if let Ok(mut slot) = self.outcome.lock() {
+            *slot = outcome;
         }
     }
 
@@ -235,7 +241,6 @@ impl SetupApp {
             Action::Install(choices) => {
                 let (tx, rx) = mpsc::channel();
                 let paths = self.paths.clone();
-                let installed = self.installed.clone();
                 let ctx = ctx.clone();
                 self.work = Some(rx);
                 let spawned = std::thread::Builder::new()
@@ -248,15 +253,10 @@ impl SetupApp {
                         let result = setup::install(&choices, &paths, |step| {
                             send(Progress::Step(step));
                         });
-                        match result {
-                            Ok(exe) => {
-                                if let Ok(mut slot) = installed.lock() {
-                                    *slot = Some(exe);
-                                }
-                                send(Progress::Finished);
-                            }
-                            Err(message) => send(Progress::Failed(message)),
-                        }
+                        send(match result {
+                            Ok(exe) => Progress::Finished(Some(exe)),
+                            Err(message) => Progress::Failed(message),
+                        });
                     });
                 if let Err(e) = spawned {
                     self.work = None;
@@ -279,7 +279,7 @@ impl SetupApp {
                         match setup::uninstall(&paths, remove_data, |step| {
                             send(Progress::Step(step));
                         }) {
-                            Ok(()) => send(Progress::Finished),
+                            Ok(created) => send(Progress::Finished(created)),
                             Err(message) => send(Progress::Failed(message)),
                         }
                     });
@@ -319,24 +319,22 @@ impl SetupApp {
             }
             Action::Finish { launch } => {
                 let outcome = match self.mode {
-                    Mode::Uninstall => Outcome::RemoveSelf,
+                    Mode::Uninstall => {
+                        // Set when uninstall finished.
+                        ctx.send_viewport_cmd(ViewportCommand::Close);
+                        return;
+                    }
                     Mode::Install => self
                         .installed
-                        .lock()
-                        .ok()
-                        .and_then(|exe| exe.clone())
+                        .clone()
                         .filter(|_| launch)
                         .map_or(Outcome::Quit, Outcome::Start),
                 };
                 self.finish(ctx, outcome);
             }
             Action::Close => {
-                // Closing after uninstall still deletes the exe.
-                let outcome = match self.mode {
-                    Mode::Uninstall if self.view.finished() => Outcome::RemoveSelf,
-                    _ => Outcome::Quit,
-                };
-                self.finish(ctx, outcome);
+                // After uninstall the outcome is already RemoveSelf.
+                ctx.send_viewport_cmd(ViewportCommand::Close);
             }
         }
     }
