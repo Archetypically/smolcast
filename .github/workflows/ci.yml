@@ -138,16 +138,6 @@ jobs:
           name: setup-screens
           path: setup-screens/
           if-no-files-found: ignore
-      - name: Print the setup pictures (temporary, for the pull request)
-        if: always()
-        shell: pwsh
-        run: |
-          Get-ChildItem setup-screens/*.png -ErrorAction SilentlyContinue | ForEach-Object {
-            $b = [Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName))
-            "PICTURE-BEGIN $($_.Name)"
-            for ($i = 0; $i -lt $b.Length; $i += 4000) { "PICTURE " + $b.Substring($i, [Math]::Min(4000, $b.Length - $i)) }
-            "PICTURE-END $($_.Name)"
-          }
       - name: Upload the failure screenshot
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
