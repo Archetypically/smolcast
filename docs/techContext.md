@@ -82,7 +82,10 @@ the runner's desktop, driven with real keystrokes and clicks, with Mesa's
 software OpenGL beside the exe (the runner has no GPU); a failure uploads a
 desktop screenshot. It only runs with `--ignored` and
 `SMOLCAST_SMOKE_DESKTOP=disposable`, never on a maintainer's desktop (if it
-grows slow, make it a release `example`). New
+grows slow, make it a release `example`). After it, the setup walk-through
+(`tests/setup.rs`, plan §16) installs and uninstalls through the first-run
+setup under the same opt-in, and uploads a picture of each page in both
+themes as the `setup-screens` artifact, pass or fail. New
 tests default to this level, not unit tests. CI passing is not runtime
 acceptance: each milestone's Windows smoke gate (§12) is.
 

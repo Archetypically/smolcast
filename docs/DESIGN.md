@@ -214,6 +214,15 @@ sizes and layout do not change with it, and monospace text keeps egui's font.
   theme's accent and beats once, lub-dub, when the page opens; hovering it beats
   again), then the "Built with" credits and the license in small text. The
   footer shows only `Back Esc`.
+- **Setup window** (`setup_view`, plan §16). The medium palette's frame
+  and size, in the taskbar. The header row is the search bar's: the app icon
+  in the icon slot (the back button on pages that go back), the page title at
+  search size, then "Step n of 4" in small gray and a painted close × on the
+  right. The footer is the palette's, its actions clickable as well as keyed
+  (`Continue Enter`, `Back Esc`, `Install Enter`). Welcome offers two result
+  rows with the pip (Install smolcast, Run without installing); progress is a
+  6-point bar in the text color, not the accent; Ready shows the summon key
+  as key caps. Uninstall uses the same window.
 - **Settings form.** Sections (General, Palette, Clipboard; Palette starts
   with Appearance, Theme and Mica opacity, a slider with its number, plus a
   Reset button once set, disabled where Mica is off), each headed by

@@ -123,6 +123,21 @@ jobs:
         env:
           SMOLCAST_SMOKE_DESKTOP: disposable
         run: cargo test --locked --release --target x86_64-pc-windows-msvc --features app-folder-dlls --test smoke -- --ignored --nocapture
+      # First-run setup on the same desktop (decision 044): it installs,
+      # checks Start, Installed apps and the sign-in entry, uninstalls, and
+      # saves a picture of each page in the light and dark themes.
+      - name: Setup walk-through
+        timeout-minutes: 10
+        env:
+          SMOLCAST_SMOKE_DESKTOP: disposable
+        run: cargo test --locked --release --target x86_64-pc-windows-msvc --features app-folder-dlls --test setup -- --ignored --nocapture
+      - name: Upload the setup pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: setup-screens
+          path: setup-screens/
+          if-no-files-found: ignore
       - name: Upload the failure screenshot
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

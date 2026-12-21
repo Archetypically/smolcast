@@ -122,6 +122,12 @@ const UNKNOWN: u8 = 0;
 const REQUESTED_OFF: u8 = 1;
 const REQUESTED_ON: u8 = 2;
 
+/// Delete the Run value, for uninstall (plan §16). Returns whether it
+/// existed.
+pub fn remove() -> Result<bool, AutostartError> {
+    remove_run_value()
+}
+
 /// Delete the Run value if present. Returns whether it existed.
 fn remove_run_value() -> Result<bool, AutostartError> {
     let key = open_run_key()?;
