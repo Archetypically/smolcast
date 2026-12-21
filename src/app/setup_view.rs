@@ -437,8 +437,8 @@ impl SetupView {
                     "Nothing was lost. Try again, or go back to change your choices."
                 }
                 Flow::Uninstall { .. } => {
-                    "Some of smolcast is still here. Uninstall it again from Settings > Apps \
-                     > Installed apps to finish."
+                    "Some of smolcast is still here. Uninstall it again from Installed apps in \
+                     Windows Settings to finish."
                 }
             };
             theme::inset(ui, |ui| {
@@ -695,7 +695,7 @@ fn welcome(
                 }
                 ui.vertical(|ui| {
                     heading(ui, "Welcome to smolcast");
-                    lead(ui, "A small, fully native command palette for Windows.");
+                    lead(ui, "One hotkey opens your apps, files, clipboard, emoji, scripts and snippets.");
                 });
             });
         });
@@ -704,9 +704,8 @@ fn welcome(
         theme::inset(ui, |ui| {
             ui.add_space(2.0 * theme::SECTION_GAP);
             ui.label(
-                "Setup copies smolcast to a folder you choose and adds it to Installed apps, \
-                 where you can uninstall it. A folder in your user profile needs no admin \
-                 rights.",
+                "Setup copies smolcast to a folder you choose and adds it to Installed apps in \
+                 Windows Settings.",
             );
             ui.add_space(2.0 * theme::SECTION_GAP);
         });
@@ -749,10 +748,10 @@ fn welcome(
             ui.add_space(theme::SECTION_GAP);
             ui.label(
                 RichText::new(if *selected == 0 {
-                    "Copies smolcast.exe into the folder you choose next."
+                    "The next pages ask for a folder, shortcuts, and whether to start when you sign in."
                 } else {
-                    "Runs from where it is now. A smolcast.portable file beside it keeps \
-                     this page from showing again."
+                    "smolcast runs from where it is now. Setup leaves a smolcast.portable \
+                     file beside it, so this page doesn't show again."
                 })
                 .small()
                 .weak(),
@@ -904,9 +903,12 @@ fn location(
         );
         ui.add_space(theme::SECTION_GAP);
         ui.label(
-            RichText::new(format!("Needs {} of space.", setup::megabytes(exe_bytes)))
-                .small()
-                .weak(),
+            RichText::new(format!(
+                "smolcast needs {} of space.",
+                setup::megabytes(exe_bytes)
+            ))
+            .small()
+            .weak(),
         );
     });
 }
@@ -1001,9 +1003,9 @@ fn done(ui: &mut egui::Ui, launch: &mut bool, start_menu: bool, arrived: Instant
         lead(
             ui,
             if start_menu {
-                "It's in Start, and you can uninstall it from Settings > Apps > Installed apps."
+                "It's in the Start menu, and you can uninstall it from Installed apps in Windows Settings."
             } else {
-                "You can uninstall it from Settings > Apps > Installed apps."
+                "You can uninstall it from Installed apps in Windows Settings."
             },
         );
         ui.add_space(3.0 * theme::SECTION_GAP);
@@ -1042,11 +1044,11 @@ fn removed(ui: &mut egui::Ui, removed_data: bool) {
         lead(
             ui,
             if removed_data {
-                "Your settings, snippets and clipboard history are deleted too. \
-                 smolcast.exe is deleted when this window closes."
+                "Uninstall deleted your settings, snippets and clipboard history too. \
+                 Closing this window deletes smolcast.exe."
             } else {
                 "Your settings, snippets and clipboard history stay for the next time you \
-                 install smolcast. smolcast.exe is deleted when this window closes."
+                 install smolcast. Closing this window deletes smolcast.exe."
             },
         );
     });
@@ -1059,8 +1061,8 @@ fn not_installed(ui: &mut egui::Ui) {
         ui.add_space(2.0 * theme::SECTION_GAP);
         lead(
             ui,
-            "Uninstall works only from the installed copy, in Settings > Apps > Installed \
-             apps. A portable copy needs no uninstall. Quit it from the tray and delete it.",
+            "You can uninstall only the installed copy, from Installed apps in Windows Settings. \
+             A portable copy needs no uninstall. Quit it from the tray and delete it.",
         );
     });
 }

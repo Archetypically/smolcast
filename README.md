@@ -37,7 +37,7 @@ smolcast is a Windows take on [Tinycast](https://github.com/abue-ammar/tinycast)
 
 Download from the latest [release](https://github.com/Archetypically/smolcast/releases/latest), or build it from source (below):
 
-- **`smolcast-<version>-x86_64.exe`**: run it, and its first start offers setup. Setup copies smolcast to `%LOCALAPPDATA%\Programs\smolcast` or a folder you choose, adds it to Start and to **Settings > Apps > Installed apps**, and can start it when you sign in. Choose **Run without installing** to run it where it is.
+- **`smolcast-<version>-x86_64.exe`**: run it, and its first start offers setup. Setup copies smolcast to `%LOCALAPPDATA%\Programs\smolcast` or a folder you choose, can add it to the Start menu, adds it to **Settings > Apps > Installed apps**, and can start it when you sign in. Choose **Run without installing** to run it where it is.
 - **`smolcast-<version>-x86_64-portable.zip`**: the same exe beside a `smolcast.portable` file, which keeps it portable, so it never offers setup. Unzip it to any folder you can write to and run `smolcast.exe`. To start it when you sign in, turn on **Start smolcast when you sign in** in its settings.
 
 Either way smolcast runs as a normal user, needs no admin rights or runtime, and updates itself in place. Uninstall an installed copy from **Settings > Apps > Installed apps**. To remove a portable copy, quit it from the tray and delete its folder. To install a copy you have been running portably, quit it from the tray, then run `smolcast.exe --setup`.
