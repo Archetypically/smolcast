@@ -19,14 +19,15 @@ pub const POP_SECS: f32 = 0.12;
 pub const LEAN_SECS: f32 = 0.10;
 /// A chunk of setup's welcome page rising into place (plan §16). An
 /// entrance seen once per install, so it may run longer than a reaction.
-pub const REVEAL: Duration = Duration::from_millis(240);
+pub const REVEAL: Duration = Duration::from_millis(200);
 /// When each welcome chunk starts, after the window opens: uneven gaps of
-/// 40 to 70 ms, so the page reads top to bottom without marching.
-pub const REVEAL_DELAYS_MS: [u64; 4] = [0, 40, 100, 150];
+/// 30 to 40 ms, so the page reads top to bottom without marching. The last
+/// chunk lands 300 ms in, inside DESIGN.md's 350 ms for an entrance.
+pub const REVEAL_DELAYS_MS: [u64; 4] = [0, 30, 60, 100];
 /// Setup's finished check mark drawing itself, once, after the page has
 /// slid in.
-pub const DRAW_CHECK: Duration = Duration::from_millis(320);
-pub const DRAW_CHECK_DELAY: Duration = Duration::from_millis(120);
+pub const DRAW_CHECK: Duration = Duration::from_millis(240);
+pub const DRAW_CHECK_DELAY: Duration = Duration::from_millis(80);
 /// A clickable control pressed down: scale and timing (Emil Kowalski's and
 /// Jakub Krehel's press guidance: 0.96, about 150 ms, ease out).
 pub const PRESS_SCALE: f32 = 0.96;

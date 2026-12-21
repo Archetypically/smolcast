@@ -220,7 +220,7 @@ sizes and layout do not change with it, and monospace text keeps egui's font.
   search size, then "Step n of 4" in small gray and a painted close × on the
   right. The footer is the palette's, its actions clickable as well as keyed
   (`Next Enter`, `Back Esc`, `Install Enter`); a held action presses in to
-  96%, and the close × does too. Welcome offers two result rows with the pip
+  96%, and the close ×'s hover fill fades. Welcome offers two result rows with the pip
   (Install smolcast, Run without installing). Progress is a 6-point bar in
   the text color, not the accent. Done shows the summon key as key caps under
   "smolcast is installed", led by an accent check mark that draws itself once.
@@ -267,10 +267,10 @@ and keys always act on final positions, and typing works from the first frame.
 | Emoji cell | The selected glyph lifts to 108% | 120 ms | ease out (cubic) |
 | Back button | The arrow leans 1.5 pt left on hover | 100 ms | linear |
 | Key cap | Lights up while its key is held | 60 ms | linear |
-| Setup window opens / closes | As summon and dismiss: content fades and scales 97% ↔ 100% | 160 / 90 ms | ease out / in |
-| Setup's Welcome, once per window | Four chunks (heading, text, rows, hint) each rise 8 pt and fade in, starting 0, 40, 100 and 150 ms after opening | 240 ms each | ease out (cubic) |
-| Setup's Done | The check mark draws itself along its stroke, 120 ms after the page arrives | 320 ms | ease out (cubic) |
-| Footer action or setup's close × held | Presses in to 96% | 150 ms | ease out (cubic) |
+| Setup window opens / closes | As summon and dismiss: content fades and scales 97% ↔ 100%, keys and clicks off while it fades out (Alt+F4 closes at once) | 160 / 90 ms | ease out / in |
+| Setup's Welcome, once per window | Four chunks (heading, text, rows, hint) each rise 8 pt and fade in, starting 0, 30, 60 and 100 ms after opening | 200 ms each | ease out (cubic) |
+| Setup's Done | The check mark draws itself along its stroke, 80 ms after the page arrives | 240 ms | ease out (cubic) |
+| Setup footer action held | Presses in to 96% | 150 ms | ease out (cubic) |
 
 Reduced motion (`reduce_motion`, following Windows' Animation effects by
 default) keeps the fades and drops all movement: no scaling, sliding, gliding,
@@ -312,11 +312,12 @@ palette is idle.
   `theme::ROW_STRIDE`, never magic numbers.
 - **Color only for status.** Warnings are amber and errors are red, in small
   text. Nothing else gets color, except the accent where Principles allow it
-  (the selection pip, the About page's heart).
+  (the selection pip, the About page's heart, setup's check mark).
 - **Check new views in both modes and every theme.** Also check them at 100%, 150% and 200%
   scaling, with reduced motion on, and under a high-contrast theme.
 - **Animate paint, never input.** New motion goes through `core::motion`
-  tokens and `app::motion` helpers, stays under 200 ms, and has a reduced
+  tokens and `app::motion` helpers, stays under 200 ms (an entrance seen
+  once, such as setup's, may take up to 350 ms in all), and has a reduced
   form with no movement.
 
 ## Taste: made, not generated

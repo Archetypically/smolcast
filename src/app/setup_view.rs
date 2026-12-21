@@ -255,8 +255,7 @@ impl SetupView {
                 ui.visuals_mut().disabled_alpha = 1.0;
                 ui.disable();
             }
-            let action = self.content(ui);
-            if closing { None } else { action }
+            self.content(ui)
         })
         .inner
     }
@@ -273,11 +272,14 @@ impl SetupView {
                 ..
             }
         );
+        // While the window fades out, keys do nothing: a late Enter must not
+        // start work that the closing window can no longer show.
+        let open = self.closing.is_none();
         let (enter, esc) = ui.input_mut(|i| {
-            self.tab = welcome && i.consume_key(Modifiers::NONE, Key::Tab);
+            self.tab = open && welcome && i.consume_key(Modifiers::NONE, Key::Tab);
             (
-                i.consume_key(Modifiers::NONE, Key::Enter),
-                i.consume_key(Modifiers::NONE, Key::Escape),
+                open && i.consume_key(Modifiers::NONE, Key::Enter),
+                open && i.consume_key(Modifiers::NONE, Key::Escape),
             )
         });
         let mut action = None;
@@ -327,7 +329,7 @@ impl SetupView {
         let Some((at, forward)) = self.navigated else {
             return (0.0, 1.0);
         };
-        let t = (at.elapsed().as_secs_f32() / NAVIGATE.as_secs_f32()).min(1.0);
+        let t = timing::progress_after(at, Duration::ZERO, NAVIGATE, Instant::now());
         if t < 1.0 {
             ctx.request_repaint();
         }
@@ -406,7 +408,7 @@ impl SetupView {
         }
         match &self.flow {
             Flow::Install { page, .. } => match page {
-                SetupPage::Welcome => "smolcast Setup",
+                SetupPage::Welcome => "smolcast setup",
                 SetupPage::License => "License",
                 SetupPage::Location => "Install location",
                 SetupPage::Options => "Options",
@@ -432,7 +434,7 @@ impl SetupView {
         if let Some(error) = &self.error {
             let lead = match self.flow {
                 Flow::Install { .. } => {
-                    "Nothing was lost. Try again, or go back and choose another folder."
+                    "Nothing was lost. Try again, or go back to change your choices."
                 }
                 Flow::Uninstall { .. } => {
                     "Some of smolcast is still here. Uninstall it again from Settings > Apps \
@@ -469,7 +471,7 @@ impl SetupView {
                 SetupPage::Location => location(ui, dir, exe_bytes, browse_error, action),
                 SetupPage::Options => options(ui, start_menu, desktop, start_at_login),
                 SetupPage::Installing => working(ui, step, INSTALL_STEPS),
-                SetupPage::Done => done(ui, launch, arrived),
+                SetupPage::Done => done(ui, launch, *start_menu, arrived),
             },
             Flow::Uninstall {
                 page,
@@ -520,7 +522,7 @@ impl SetupView {
     fn actions(&self) -> (Option<&'static str>, Option<&'static str>) {
         if self.error.is_some() {
             return match self.flow {
-                Flow::Install { .. } => (Some("Try Again"), Some("Back")),
+                Flow::Install { .. } => (Some("Try again"), Some("Back")),
                 Flow::Uninstall { .. } => (Some("Close"), None),
             };
         }
@@ -702,17 +704,20 @@ fn welcome(
         theme::inset(ui, |ui| {
             ui.add_space(2.0 * theme::SECTION_GAP);
             ui.label(
-                "Setup copies smolcast to a folder in your user profile and adds it to Start \
-                 and to Installed apps, where you can uninstall it. It needs no admin rights.",
+                "Setup copies smolcast to a folder you choose and adds it to Installed apps, \
+                 where you can uninstall it. A folder in your user profile needs no admin \
+                 rights.",
             );
             ui.add_space(2.0 * theme::SECTION_GAP);
         });
     });
 
+    // A disabled ui is a closing window: its rows no longer move.
+    let enabled = ui.is_enabled();
     let (down, up) = ui.input_mut(|i| {
         (
-            i.consume_key(Modifiers::NONE, Key::ArrowDown),
-            i.consume_key(Modifiers::NONE, Key::ArrowUp),
+            enabled && i.consume_key(Modifiers::NONE, Key::ArrowDown),
+            enabled && i.consume_key(Modifiers::NONE, Key::ArrowUp),
         )
     });
     if tab {
@@ -802,7 +807,7 @@ fn reveal<R>(
     index: usize,
     add: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
-    let delay = REVEAL_DELAYS_MS[index.min(REVEAL_DELAYS_MS.len() - 1)];
+    let delay = REVEAL_DELAYS_MS[index];
     let t = timing::progress_after(opened, Duration::from_millis(delay), REVEAL, Instant::now());
     if t < 1.0 {
         ui.ctx().request_repaint();
@@ -892,7 +897,7 @@ fn location(
         ui.label(
             RichText::new(
                 "Folders in your user profile need no admin rights. Updates replace \
-                 smolcast.exe wherever it is, so you can move it later.",
+                 smolcast.exe in this folder.",
             )
             .small()
             .weak(),
@@ -942,7 +947,7 @@ fn options(
         });
         ui.add_space(2.0 * theme::SECTION_GAP);
         ui.label(
-            RichText::new("You can change start at sign-in later in smolcast's settings.")
+            RichText::new("You can turn this off later in smolcast's settings.")
                 .small()
                 .weak(),
         );
@@ -975,7 +980,7 @@ fn progress_bar(ui: &mut egui::Ui, fraction: f32) {
     painter.rect_filled(fill, 3, ui.visuals().text_color().gamma_multiply(0.7));
 }
 
-fn done(ui: &mut egui::Ui, launch: &mut bool, arrived: Instant) {
+fn done(ui: &mut egui::Ui, launch: &mut bool, start_menu: bool, arrived: Instant) {
     theme::inset(ui, |ui| {
         ui.add_space(theme::SECTION_GAP);
         ui.horizontal(|ui| {
@@ -995,7 +1000,11 @@ fn done(ui: &mut egui::Ui, launch: &mut bool, arrived: Instant) {
         ui.add_space(theme::SECTION_GAP);
         lead(
             ui,
-            "It's in Start, and you can uninstall it from Settings > Apps > Installed apps.",
+            if start_menu {
+                "It's in Start, and you can uninstall it from Settings > Apps > Installed apps."
+            } else {
+                "You can uninstall it from Settings > Apps > Installed apps."
+            },
         );
         ui.add_space(3.0 * theme::SECTION_GAP);
         ui.checkbox(launch, "Open smolcast now");
@@ -1033,11 +1042,11 @@ fn removed(ui: &mut egui::Ui, removed_data: bool) {
         lead(
             ui,
             if removed_data {
-                "Your settings and history are deleted too. smolcast.exe is deleted when \
-                 this window closes."
+                "Your settings, snippets and clipboard history are deleted too. \
+                 smolcast.exe is deleted when this window closes."
             } else {
-                "Your settings stay for the next time you install smolcast. smolcast.exe is \
-                 deleted when this window closes."
+                "Your settings, snippets and clipboard history stay for the next time you \
+                 install smolcast. smolcast.exe is deleted when this window closes."
             },
         );
     });
@@ -1061,15 +1070,12 @@ fn not_installed(ui: &mut egui::Ui) {
 /// in to 96% (DESIGN.md, Motion). For the footer's right-to-left layout.
 fn footer_action(ui: &mut egui::Ui, label: &str, keys: &[&str]) -> egui::Response {
     let id = ui.id().with(label);
-    let press = pressed(ui, id);
+    let (press, last) = pressed(ui, id);
     // Reserve the fill's place under the label, then fill it once the
     // label's rect is known.
     let fill = ui.painter().add(egui::Shape::Noop);
-    let last = ui.ctx().read_response(id).map(|r| r.rect);
-    let inner = ui.scope(|ui| {
-        let transform = last.map_or(TSTransform::IDENTITY, |rect| press_transform(rect, press));
-        ui.with_visual_transform(transform, |ui| theme::action_hint(ui, label, keys));
-    });
+    let transform = last.map_or(TSTransform::IDENTITY, |rect| press_transform(rect, press));
+    let inner = ui.with_visual_transform(transform, |ui| theme::action_hint(ui, label, keys));
     let rect = inner.response.rect.expand2(Vec2::new(6.0, 4.0));
     let response = ui.interact(rect, id, Sense::click());
     let hover = motion::hover(ui, response.id, response.hovered());
@@ -1083,14 +1089,15 @@ fn footer_action(ui: &mut egui::Ui, label: &str, keys: &[&str]) -> egui::Respons
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// How far the control `id` is pressed in, 0 to 1, from whether the pointer
-/// held it down last frame. A movement, so reduced motion keeps it at rest.
-fn pressed(ui: &egui::Ui, id: egui::Id) -> f32 {
-    let down = ui
-        .ctx()
-        .read_response(id)
+/// How far the control `id` is pressed in, 0 to 1, and where it was drawn
+/// last pass. A movement, so reduced motion keeps it at rest.
+fn pressed(ui: &egui::Ui, id: egui::Id) -> (f32, Option<egui::Rect>) {
+    let last = ui.ctx().read_response(id);
+    let down = last
+        .as_ref()
         .is_some_and(|response| response.is_pointer_button_down_on());
-    motion::movement(ui, id.with("press"), down, PRESS_SECS, timing::ease_out)
+    let press = motion::movement(ui, id.with("press"), down, PRESS_SECS, timing::ease_out);
+    (press, last.map(|response| response.rect))
 }
 
 fn press_scale(press: f32) -> f32 {
@@ -1111,13 +1118,13 @@ fn press_transform(rect: egui::Rect, press: f32) -> TSTransform {
 /// fading in with the page.
 fn check_mark(ui: &mut egui::Ui, arrived: Instant, edge: f32) {
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(edge), Sense::hover());
-    let t = timing::progress_after(arrived, DRAW_CHECK_DELAY, DRAW_CHECK, Instant::now());
-    if t < 1.0 {
-        ui.ctx().request_repaint();
-    }
     let drawn = if motion::reduced(ui.ctx()) {
         1.0
     } else {
+        let t = timing::progress_after(arrived, DRAW_CHECK_DELAY, DRAW_CHECK, Instant::now());
+        if t < 1.0 {
+            ui.ctx().request_repaint();
+        }
         timing::ease_out(t)
     };
     if drawn <= 0.0 {
@@ -1142,8 +1149,8 @@ fn check_mark(ui: &mut egui::Ui, arrived: Instant, edge: f32) {
     ));
 }
 
-/// A painted × in a 28-point rounded square, like the back button. Its
-/// hover fill fades in and the × presses in under the pointer.
+/// A painted × in a 28-point rounded square, like the back button, whose
+/// hover fill fades in and out.
 fn close_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response {
     let sense = if enabled {
         Sense::click()
@@ -1151,21 +1158,19 @@ fn close_button(ui: &mut egui::Ui, enabled: bool) -> egui::Response {
         Sense::hover()
     };
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(28.0), sense);
-    let visuals = ui.style().interact(&response);
     let hover = motion::hover(ui, response.id, enabled && response.hovered());
     if hover > 0.0 {
+        let fill = ui.visuals().widgets.hovered.bg_fill;
         ui.painter()
-            .rect_filled(rect, 6, visuals.bg_fill.gamma_multiply(hover));
+            .rect_filled(rect, 6, fill.gamma_multiply(hover));
     }
     let color = if enabled {
-        visuals.fg_stroke.color
+        ui.visuals().text_color()
     } else {
         ui.visuals().weak_text_color()
     };
-    let press = pressed(ui, response.id);
     let stroke = egui::Stroke::new(1.5, color);
-    let c = rect.center();
-    let d = 4.5 * press_scale(press);
+    let (c, d) = (rect.center(), 4.5);
     ui.painter()
         .line_segment([c + Vec2::new(-d, -d), c + Vec2::new(d, d)], stroke);
     ui.painter()
