@@ -1917,12 +1917,14 @@ refused while a step runs.
 
 Pages (`core::setup::SetupPage`): Welcome (two result rows: Install
 smolcast, Recommended; Run without installing, Portable), License (the MIT
-text), Install Location (a path field checked by
+text), Install location (a path field checked by
 `core::setup::check_install_dir`, Browse… with the shell folder picker, the
 space needed), Options (Start menu shortcut on, desktop shortcut off, start
-at sign-in on), Installing (the running step over a bar), Ready (the summon
-key as key caps, "Open smolcast now" on). A failed step shows its message
-with Try Again and Back.
+at sign-in on), Installing (the running step over a bar), Done (an accent
+check mark that draws itself once, the summon key as key caps, "Open smolcast
+now" on). A failed step shows its message with Try Again and Back. The
+window fades in and out like the palette, Welcome's chunks rise in once, and
+held footer actions press in (DESIGN.md, Motion).
 
 Install (`win::setup::install`, on a worker thread, reporting each step):
 

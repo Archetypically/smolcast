@@ -14,8 +14,8 @@ reference for anyone changing the UI. The tokens live in
   decoration.
 - **One accent, used sparingly.** Each theme has one accent; the default
   is the brand red (`#FF6363`, the full stop of the "s." icon). It marks where you are: the text cursor, text selection, links
-  and the selected row's pip, plus one grace note: the heart on the About
-  page. Row selection is a soft gray fill, never an accent fill.
+  and the selected row's pip, plus two grace notes: the heart on the About
+  page, and the check mark when setup finishes. Row selection is a soft gray fill, never an accent fill.
 - **Edges dissolve.** Dividers fade out toward the window's edges, and a
   list's edge row dims while more rows wait beyond it.
 - **One column.** The search glyph, back button and row icons share a
@@ -219,10 +219,13 @@ sizes and layout do not change with it, and monospace text keeps egui's font.
   in the icon slot (the back button on pages that go back), the page title at
   search size, then "Step n of 4" in small gray and a painted close × on the
   right. The footer is the palette's, its actions clickable as well as keyed
-  (`Continue Enter`, `Back Esc`, `Install Enter`). Welcome offers two result
-  rows with the pip (Install smolcast, Run without installing); progress is a
-  6-point bar in the text color, not the accent; Ready shows the summon key
-  as key caps. Uninstall uses the same window.
+  (`Next Enter`, `Back Esc`, `Install Enter`); a held action presses in to
+  96%, and the close × does too. Welcome offers two result rows with the pip
+  (Install smolcast, Run without installing). Progress is a 6-point bar in
+  the text color, not the accent. Done shows the summon key as key caps under
+  "smolcast is installed", led by an accent check mark that draws itself once.
+  Uninstall uses the same window. Enter and Esc only ever act as the footer's
+  actions, never as a press of a focused checkbox or button.
 - **Settings form.** Sections (General, Palette, Clipboard; Palette starts
   with Appearance, Theme and Mica opacity, a slider with its number, plus a
   Reset button once set, disabled where Mica is off), each headed by
@@ -264,6 +267,10 @@ and keys always act on final positions, and typing works from the first frame.
 | Emoji cell | The selected glyph lifts to 108% | 120 ms | ease out (cubic) |
 | Back button | The arrow leans 1.5 pt left on hover | 100 ms | linear |
 | Key cap | Lights up while its key is held | 60 ms | linear |
+| Setup window opens / closes | As summon and dismiss: content fades and scales 97% ↔ 100% | 160 / 90 ms | ease out / in |
+| Setup's Welcome, once per window | Four chunks (heading, text, rows, hint) each rise 8 pt and fade in, starting 0, 40, 100 and 150 ms after opening | 240 ms each | ease out (cubic) |
+| Setup's Done | The check mark draws itself along its stroke, 120 ms after the page arrives | 320 ms | ease out (cubic) |
+| Footer action or setup's close × held | Presses in to 96% | 150 ms | ease out (cubic) |
 
 Reduced motion (`reduce_motion`, following Windows' Animation effects by
 default) keeps the fades and drops all movement: no scaling, sliding, gliding,

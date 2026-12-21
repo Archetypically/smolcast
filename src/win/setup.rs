@@ -249,7 +249,7 @@ pub fn keep_portable() {
     if let Some(dir) = current_dir() {
         let _ = std::fs::write(
             dir.join(PORTABLE_MARKER),
-            "This file keeps smolcast portable: it runs from this folder and never offers setup.\r\n",
+            "This file keeps smolcast portable. smolcast runs from this folder and never offers setup.\r\n",
         );
     }
 }

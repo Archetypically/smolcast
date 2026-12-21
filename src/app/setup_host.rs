@@ -201,9 +201,10 @@ impl SetupApp {
         }
     }
 
-    fn finish(&self, ctx: &Context, outcome: Outcome) {
+    /// Fade the content out, then close (see `ui`), with `outcome`.
+    fn finish(&mut self, outcome: Outcome) {
         self.set_outcome(outcome);
-        ctx.send_viewport_cmd(ViewportCommand::Close);
+        self.view.close();
     }
 
     fn poll(&mut self) {
@@ -292,8 +293,8 @@ impl SetupApp {
             Action::KeepPortable => {
                 setup::keep_portable();
                 match std::env::current_exe() {
-                    Ok(exe) => self.finish(ctx, Outcome::Start(exe)),
-                    Err(_) => self.finish(ctx, Outcome::Quit),
+                    Ok(exe) => self.finish(Outcome::Start(exe)),
+                    Err(_) => self.finish(Outcome::Quit),
                 }
             }
             Action::Browse => {
@@ -318,24 +319,22 @@ impl SetupApp {
                 }
             }
             Action::Finish { launch } => {
-                let outcome = match self.mode {
-                    Mode::Uninstall => {
-                        // Set when uninstall finished.
-                        ctx.send_viewport_cmd(ViewportCommand::Close);
-                        return;
+                match self.mode {
+                    // The outcome was set when uninstall finished.
+                    Mode::Uninstall => self.view.close(),
+                    Mode::Install => {
+                        let outcome = self
+                            .installed
+                            .clone()
+                            .filter(|_| launch)
+                            .map_or(Outcome::Quit, Outcome::Start);
+                        self.finish(outcome);
                     }
-                    Mode::Install => self
-                        .installed
-                        .clone()
-                        .filter(|_| launch)
-                        .map_or(Outcome::Quit, Outcome::Start),
-                };
-                self.finish(ctx, outcome);
+                }
             }
-            Action::Close => {
-                // After uninstall the outcome is already RemoveSelf.
-                ctx.send_viewport_cmd(ViewportCommand::Close);
-            }
+            // After uninstall the outcome is already RemoveSelf; otherwise
+            // it stays Quit.
+            Action::Close => self.view.close(),
         }
     }
 }
@@ -366,6 +365,9 @@ impl eframe::App for SetupApp {
             .inner;
         if let Some(action) = action {
             self.act(&ctx, action);
+        }
+        if self.view.closed() {
+            ctx.send_viewport_cmd(ViewportCommand::Close);
         }
         if self.work.is_some() || self.browse.is_some() {
             // Results arrive with a repaint request; this keeps the spinner

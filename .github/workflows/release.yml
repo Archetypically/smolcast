@@ -101,7 +101,7 @@ jobs:
           $stage = "$env:RUNNER_TEMP\portable"
           New-Item -ItemType Directory -Force $stage | Out-Null
           Copy-Item target/x86_64-pc-windows-msvc/release/smolcast.exe "$stage/smolcast.exe"
-          [IO.File]::WriteAllText("$stage/smolcast.portable", "This file keeps smolcast portable: it runs from this folder and never offers setup.`r`n")
+          [IO.File]::WriteAllText("$stage/smolcast.portable", "This file keeps smolcast portable. smolcast runs from this folder and never offers setup.`r`n")
           Compress-Archive -Path "$stage/smolcast.exe", "$stage/smolcast.portable" -DestinationPath "dist/$portable"
           $zipHash = (Get-FileHash -Algorithm SHA256 "dist/$portable").Hash.ToLowerInvariant()
           [IO.File]::WriteAllText("$PWD/dist/$portable.sha256", "$zipHash  $portable`n")
