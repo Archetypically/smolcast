@@ -467,6 +467,72 @@ pub fn search_glyph(ui: &mut egui::Ui) {
     painter.line_segment([c + handle * radius, c + handle * (radius + 5.0)], stroke);
 }
 
+#[derive(Clone)]
+struct CachedMark {
+    size: [u32; 2],
+    letter: egui::TextureHandle,
+    dot: egui::TextureHandle,
+}
+
+fn logo_mark_textures(ctx: &Context, size: [u32; 2]) -> CachedMark {
+    let id = egui::Id::unique("smolcast::footer_logo");
+    if let Some(cached) = ctx
+        .data(|d| d.get_temp::<CachedMark>(id))
+        .filter(|cached| cached.size == size)
+    {
+        return cached;
+    }
+    let masks = crate::core::logo::rasterize(size[0], size[1]);
+    let dims = [size[0] as usize, size[1] as usize];
+    let upload = |name: &str, alpha: &[u8]| {
+        let pixels = alpha
+            .iter()
+            .copied()
+            .map(Color32::from_white_alpha)
+            .collect();
+        ctx.load_texture(
+            name,
+            egui::ColorImage::new(dims, pixels),
+            egui::TextureOptions::LINEAR,
+        )
+    };
+    let cached = CachedMark {
+        size,
+        letter: upload("footer-logo-letter", &masks.letter),
+        dot: upload("footer-logo-dot", &masks.dot),
+    };
+    ctx.data_mut(|d| d.insert_temp(id, cached.clone()));
+    cached
+}
+
+/// The footer's bare "s." mark, left-aligned in its slot and drawn texel-for-texel
+/// on whole device pixels: the letter takes the text color and the full stop
+/// takes the theme's accent (decision 045).
+pub fn footer_logo(ui: &mut egui::Ui) {
+    use crate::core::logo;
+
+    let (slot, response) = ui.allocate_exact_size(
+        Vec2::new(logo::WIDTH_PT, logo::HEIGHT_PT),
+        egui::Sense::hover(),
+    );
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, ui.is_enabled(), "smolcast"));
+    if !ui.is_rect_visible(slot) {
+        return;
+    }
+    let ppp = ui.ctx().pixels_per_point();
+    let px_w = (logo::WIDTH_PT * ppp).round().clamp(1.0, 256.0) as u32;
+    let px_h = (logo::HEIGHT_PT * ppp).round().clamp(1.0, 256.0) as u32;
+    let mark = logo_mark_textures(ui.ctx(), [px_w, px_h]);
+    let drawn = Vec2::new(px_w as f32, px_h as f32) / ppp;
+    let min = egui::pos2(slot.min.x, slot.center().y - drawn.y / 2.0).round_to_pixels(ppp);
+    let rect = egui::Rect::from_min_size(min, drawn);
+    let uv = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0));
+    let painter = ui.painter();
+    painter.image(mark.letter.id(), rect, uv, ui.visuals().text_color());
+    painter.image(mark.dot.id(), rect, uv, accent(ui));
+}
+
 /// Body content that is not a row or cell (labels, buttons, forms, notices),
 /// inset so it lines up with the gutter like row content does.
 pub fn inset<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {

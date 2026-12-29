@@ -16,6 +16,7 @@ pub mod history;
 pub mod icon_scale;
 pub mod installed_programs;
 pub mod list_cursor;
+pub mod logo;
 pub mod matcher;
 pub mod motion;
 pub mod placement;
