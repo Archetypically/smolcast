@@ -557,7 +557,7 @@ pub fn key_cap(ui: &mut egui::Ui, key: &str) {
 pub fn back_button(ui: &mut egui::Ui) -> egui::Response {
     let (slot, _) = ui.allocate_exact_size(Vec2::new(ICON_SLOT, 28.0), egui::Sense::hover());
     let rect = egui::Rect::from_center_size(slot.center(), Vec2::splat(28.0));
-    let response = ui.interact(rect, ui.id().with("back"), egui::Sense::click());
+    let response = ui.interact(rect, ui.scope_id().with("back"), egui::Sense::click());
     let visuals = ui.style().interact(&response);
     ui.painter().rect_filled(rect, 6, visuals.bg_fill);
     // The focus ring other controls get from the active style.

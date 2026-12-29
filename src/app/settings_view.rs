@@ -522,7 +522,7 @@ fn theme_choice(ui: &mut egui::Ui, value: &mut ColorTheme) {
         .selected_text(theme_label(*value))
         .show_ui(ui, |ui| {
             for option in ColorTheme::ALL {
-                let id = ui.id().with(("swatch", option as u8));
+                let id = egui::IdSalt::new(("swatch", option as u8));
                 let row = egui::Button::selectable(
                     *value == option,
                     (

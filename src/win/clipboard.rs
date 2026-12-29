@@ -639,7 +639,7 @@ impl Worker {
             };
             let captured_at_ms = item
                 .Timestamp()
-                .map(|t| (t.UniversalTime - FILETIME_UNIX_EPOCH) / 10_000)
+                .map(|t| (t.universal_time - FILETIME_UNIX_EPOCH) / 10_000)
                 .unwrap_or(0);
             let content = self
                 .windows_content

@@ -12,7 +12,7 @@ use windows::Win32::UI::Shell::{
     FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_PICKFOLDERS, FileOpenDialog,
     IFileOpenDialog, IShellItem, SHCreateItemFromParsingName, SIGDN_FILESYSPATH,
 };
-use windows::core::{HRESULT, PCWSTR};
+use windows::core::PCWSTR;
 
 use crate::app::model::{AppEvent, Wake};
 use crate::core::script_file::EXTENSIONS;
@@ -67,7 +67,7 @@ fn pick_script(owner: Option<HWND>) -> Result<Option<String>, String> {
             .map_err(open_failed)?;
         match dialog.Show(owner) {
             Ok(()) => {}
-            Err(e) if e.code() == HRESULT::from_win32(ERROR_CANCELLED.0) => return Ok(None),
+            Err(e) if e.code() == ERROR_CANCELLED.to_hresult() => return Ok(None),
             Err(e) => return Err(format!("The file dialog failed: {e}")),
         }
         let item = dialog.GetResult().map_err(read_failed)?;
@@ -112,7 +112,7 @@ pub fn pick_folder(owner: Option<isize>, start: &str) -> Result<Option<String>, 
         }
         match dialog.Show(owner) {
             Ok(()) => {}
-            Err(e) if e.code() == HRESULT::from_win32(ERROR_CANCELLED.0) => return Ok(None),
+            Err(e) if e.code() == ERROR_CANCELLED.to_hresult() => return Ok(None),
             Err(e) => return Err(format!("The folder dialog failed: {e}")),
         }
         let item = dialog.GetResult().map_err(read_failed)?;

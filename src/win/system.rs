@@ -46,7 +46,7 @@ pub fn run(action: SystemAction) -> Result<(), LaunchError> {
         SystemAction::LockScreen => unsafe { LockWorkStation() }.map_err(fail),
         SystemAction::Sleep => {
             // Not hibernate; wake events stay enabled.
-            if unsafe { SetSuspendState(false, false, false) } {
+            if unsafe { SetSuspendState(0, 0, 0) } != 0 {
                 Ok(())
             } else {
                 Err(fail(windows::core::Error::from_thread()))
