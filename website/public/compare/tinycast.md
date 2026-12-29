@@ -51,7 +51,7 @@ Bold marks where smolcast comes out ahead, and only where the other side publish
 | AI | No | Optional (Off by default) |
 | Window management | No | Built in (35 commands, saved layouts) |
 | **Under the hood** |  |  |
-| Download | 8 MB, one .exe (No installer) | Mac app |
+| Download | 8 MB, one .exe (Built-in setup or portable) | Mac app |
 | Idle | 0% CPU while hidden | Under 100 MB of memory |
 | Privacy | No telemetry ([One daily update check](https://smolcast.evanlee.engineer/privacy), can be turned off) | No telemetry |
 

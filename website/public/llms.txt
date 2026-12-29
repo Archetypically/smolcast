@@ -2,7 +2,7 @@
 
 > smolcast is a small, fully native command palette for Windows 11: one hotkey (Ctrl+Alt+Space by default) for your apps, files, clipboard, emoji, scripts and snippets, in a single executable of about 8 MB. It is written in Rust with egui and the Windows APIs, has no Electron, WebView or Node runtime, no extensions, no AI features and no telemetry, and uses no CPU while hidden. Free and open source under the MIT license.
 
-smolcast is a Windows take on the core features of Tinycast (a macOS launcher) and Raycast (macOS and Windows). It is not affiliated with either. It runs on Windows 11 x64 only, as a normal user, with no installer, admin rights or runtime.
+smolcast is a Windows take on the core features of Tinycast (a macOS launcher) and Raycast (macOS and Windows). It is not affiliated with either. It runs on Windows 11 x64 only, as a normal user, with built-in setup or a portable zip, and needs no admin rights or runtime.
 
 Every page listed here is also published as markdown at its URL plus `.md` (the home page is https://smolcast.evanlee.engineer/index.md, the comparison hub https://smolcast.evanlee.engineer/compare/index.md).
 
@@ -22,9 +22,8 @@ Every page listed here is also published as markdown at its URL plus `.md` (the 
 
 ## Install
 
-1. Download `smolcast-<version>-x86_64.exe` from https://github.com/Archetypically/smolcast/releases/latest
-2. Put it in a folder you can write to, such as `%LOCALAPPDATA%\Programs\smolcast`, and run it.
-3. Press Ctrl+Alt+Space. Turn on "Start smolcast when you sign in" in its settings to keep it around.
+1. Download `smolcast-<version>-x86_64.exe` from https://github.com/Archetypically/smolcast/releases/latest and run it. Its first start offers setup to `%LOCALAPPDATA%\Programs\smolcast` or a folder you choose (with optional Start menu shortcut, an Installed apps entry, and optional start at sign-in), or choose "Run without installing". A `smolcast-<version>-x86_64-portable.zip` is on the release page too.
+2. Press Ctrl+Alt+Space. Turn on "Start smolcast when you sign in" during setup or in its settings to keep it around.
 
 Releases are not code-signed yet, so SmartScreen may warn on first download. In-app updates are checked against the release's SHA-256 checksum.
 
@@ -41,7 +40,7 @@ Data stays on the computer. The only request smolcast makes on its own is a dail
 
 ## Questions
 
-The home page's [questions and answers](https://smolcast.evanlee.engineer/#faq) cover: price (free, MIT, no paid tier), whether it is a Raycast alternative (for the everyday features; no extensions, AI or window management), supported systems (Windows 11 x64; no native Arm build), data collection (none beyond the update check), plugins (none; scripts and quicklinks instead), Win+V clipboard history (used when on), snippet expansion as you type (not yet), the SmartScreen warning (releases are not signed yet), changing the hotkey, and uninstalling (quit, delete the exe and the smolcast folders in %APPDATA% and %LOCALAPPDATA%).
+The home page's [questions and answers](https://smolcast.evanlee.engineer/#faq) cover: price (free, MIT, no paid tier), whether it is a Raycast alternative (for the everyday features; no extensions, AI or window management), supported systems (Windows 11 x64; no native Arm build), data collection (none beyond the update check), plugins (none; scripts and quicklinks instead), Win+V clipboard history (used when on), snippet expansion as you type (not yet), the SmartScreen warning (releases are not signed yet), changing the hotkey, and uninstalling (Settings > Apps > Installed apps for an installed copy, or quit and delete the folder and data in %APPDATA% and %LOCALAPPDATA% for a portable copy).
 
 ## Alternatives
 

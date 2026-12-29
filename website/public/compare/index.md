@@ -75,7 +75,7 @@ Bold marks where smolcast comes out ahead of all three, and only on published fa
 | AI | No | Pro (Quick AI and AI Chat) | No | No |
 | Window management | No | Built in | Window switching | No |
 | **Under the hood** |  |  |  |  |
-| Download | **8 MB, one .exe** (No installer) (the better pick) | Microsoft Store or WinGet (Size not published) | 309 MB installer (The whole PowerToys suite) | 97 MB installer |
+| Download | **8 MB, one .exe** (Built-in setup or portable) (the better pick) | Microsoft Store or WinGet (Size not published) | 309 MB installer (The whole PowerToys suite) | 97 MB installer |
 
 ## Tinycast and Alfred are the Mac cousins
 

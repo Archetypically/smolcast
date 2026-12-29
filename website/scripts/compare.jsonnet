@@ -37,7 +37,7 @@ local US = {
   ext: c(N, 'No', 'Scripts and quicklinks instead'),
   ai: c(N, 'No'),
   win: c(N, 'No'),
-  size: c(null, '8 MB, one .exe', 'No installer'),
+  size: c(null, '8 MB, one .exe', 'Built-in setup or portable'),
   idle: c(null, '0% CPU while hidden'),
   privacy: c(null, 'No telemetry', '<a href="/privacy">One daily update check</a>, can be turned off'),
 };
@@ -493,7 +493,7 @@ local PAGES = [
     maps: [
       ['Web searches', 'Quicklinks with a <code>{query}</code> URL'],
       ['Python plugins', 'Tracked script files: a <code>.py</code> runs with its arguments and an optional hotkey'],
-      ['Portable', 'smolcast is one .exe in any folder you can write to; settings live in <code>%APPDATA%</code>'],
+      ['Portable', 'Download the <code>-portable.zip</code> (or choose <b>Run without installing</b>); settings live in <code>%APPDATA%</code>'],
     ],
   },
   {
