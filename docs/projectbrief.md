@@ -55,7 +55,9 @@ keyboard hook).
 Out of scope until there is a measured or explicit need: OCR, automatic
 password/secret detection, directory watchers, an app index cache,
 second-launch IPC, automatic elevation, bundled ANGLE, a color emoji atlas,
-and Wine as a verification target.
+and Wine as a verification target. "Run as Administrator" on an entry is not
+automatic elevation: the user asks for it and answers Windows' own prompt,
+and smolcast itself stays unelevated (decision 047).
 
 ## Stack
 

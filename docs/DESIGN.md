@@ -154,6 +154,10 @@ sizes and layout do not change with it, and monospace text keeps egui's font.
   039), and their trailing text reads "Favorite · Application". Toggle with
   Ctrl+Shift+F or the row's right-click menu, which also has Move Up and
   Move Down (Ctrl+Shift+Up and Ctrl+Shift+Down).
+- **Run as Administrator.** First in the right-click menu of the programs
+  Windows can start elevated (Ctrl+Shift+Enter, as in the Start menu). Other
+  rows leave it out rather than show it disabled. Declining Windows' prompt
+  shows no notice.
 - **Hidden entries.** The right-click menu ends with "Hide" (Ctrl+Shift+H);
   an info notice names the entry and Manage Hidden Entries. That view (eye
   glyph with a slash, U+ED1A) lists hidden entries as result rows under a

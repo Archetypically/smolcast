@@ -194,6 +194,7 @@ mod tests {
             source: AppSource::CommonStartMenu,
             launch: LaunchSpec::Shortcut {
                 lnk_path: PathBuf::from("C:\\x.lnk"),
+                can_elevate: true,
             },
             icon_key: String::new(),
         }

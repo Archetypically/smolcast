@@ -117,14 +117,7 @@ fn smoke() {
             app.summon();
             type_text(SHORTCUT_NAME);
             thread::sleep(SETTLE);
-            send(&[
-                key_input(VK_CONTROL, false),
-                key_input(VK_SHIFT, false),
-                key_input(VK_H, false),
-                key_input(VK_H, true),
-                key_input(VK_SHIFT, true),
-                key_input(VK_CONTROL, true),
-            ]);
+            ctrl_shift(VK_H);
             wait_until("the shortcut to be saved as hidden", lists_marker);
             key(VK_ESCAPE);
             app.wait_hidden();
@@ -147,6 +140,19 @@ fn smoke() {
         target.focus();
         app.summon();
         type_and_enter(SHORTCUT_NAME);
+        wait_until("the shortcut's program to run", || marker.exists());
+        app.wait_hidden();
+    });
+
+    // The runner is already an administrator and shows no prompt, so this
+    // covers the shortcut and the launch, not the prompt or the rights.
+    step("Ctrl+Shift+Enter runs it as administrator", || {
+        std::fs::remove_file(&marker).unwrap();
+        target.focus();
+        app.summon();
+        type_text(SHORTCUT_NAME);
+        thread::sleep(SETTLE);
+        ctrl_shift(VK_RETURN);
         wait_until("the shortcut's program to run", || marker.exists());
         app.wait_hidden();
     });
@@ -554,6 +560,17 @@ fn mouse_input(flags: MOUSE_EVENT_FLAGS) -> INPUT {
 
 fn key(vk: VIRTUAL_KEY) {
     send(&[key_input(vk, false), key_input(vk, true)]);
+}
+
+fn ctrl_shift(vk: VIRTUAL_KEY) {
+    send(&[
+        key_input(VK_CONTROL, false),
+        key_input(VK_SHIFT, false),
+        key_input(vk, false),
+        key_input(vk, true),
+        key_input(VK_SHIFT, true),
+        key_input(VK_CONTROL, true),
+    ]);
 }
 
 /// Type text as Unicode key events, one character at a time.

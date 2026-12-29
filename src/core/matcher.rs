@@ -136,7 +136,10 @@ mod tests {
             sort_name: name.to_lowercase(),
             aliases: Vec::new(),
             source: AppSource::AppsFolder,
-            launch: LaunchSpec::Packaged { aumid: key.into() },
+            launch: LaunchSpec::Packaged {
+                aumid: key.into(),
+                can_elevate: false,
+            },
             icon_key: key.into(),
         }
     }

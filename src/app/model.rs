@@ -947,9 +947,15 @@ impl AppModel {
                 if self
                     .launcher
                     .on_launch_finished(seq, app_id, result, &mut self.notices)
-                    && self.visible
                 {
-                    self.finish(ctx);
+                    if self.visible {
+                        self.finish(ctx);
+                    } else {
+                        // Dismissed while the launch ran, for example when
+                        // Windows' administrator prompt took the focus. It
+                        // still completed, so the next summon starts fresh.
+                        self.hidden_at = None;
+                    }
                 }
             }
             AppEvent::ClipboardCaptured(payload) => self.clipboard.record(payload),

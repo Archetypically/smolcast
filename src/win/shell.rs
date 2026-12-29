@@ -14,7 +14,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
-use windows::Win32::Foundation::{PROPERTYKEY, SIZE};
+use windows::Win32::Foundation::{ERROR_CANCELLED, PROPERTYKEY, SIZE};
 use windows::Win32::Storage::FileSystem::SearchPathW;
 use windows::Win32::System::Com::{
     CLSCTX_ALL, CLSCTX_INPROC_SERVER, CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED,
@@ -37,7 +37,7 @@ use crate::app::launcher::LaunchRequest;
 use crate::app::model::{AppEvent, Wake};
 use crate::core::app_index::{
     AppId, AppSource, IndexedApp, LaunchSpec, RawEntry, ShortcutTarget, aumid_key, dedup,
-    is_packaged_aumid, shortcut_id,
+    is_packaged_aumid, shortcut_id, target_can_elevate,
 };
 use crate::core::icon_scale;
 use crate::core::installed_programs::installed_entries;
@@ -53,6 +53,16 @@ const PKEY_APP_USER_MODEL_ID: PROPERTYKEY = PROPERTYKEY {
     fmtid: GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
     pid: 5,
 };
+
+/// `System.AppUserModel.HostEnvironment` (same set, 14): what kind of app an
+/// AppsFolder item is.
+const PKEY_APP_USER_MODEL_HOST_ENVIRONMENT: PROPERTYKEY = PROPERTYKEY {
+    fmtid: PKEY_APP_USER_MODEL_ID.fmtid,
+    pid: 14,
+};
+/// Its value for a packaged desktop app such as Windows Terminal. Classic
+/// apps have 0 and sandboxed Store apps 1.
+const HOST_PACKAGED_DESKTOP: u32 = 2;
 
 /// Start Menu recursion bound; real trees are 2–4 levels deep.
 const MAX_WALK_DEPTH: usize = 12;
@@ -77,6 +87,11 @@ impl LaunchError {
             message,
             code: Some(code),
         }
+    }
+
+    /// The user declined Windows' administrator prompt.
+    pub fn is_cancelled(&self) -> bool {
+        self.code == Some(ERROR_CANCELLED.to_hresult().0 as u32)
     }
 }
 
@@ -122,20 +137,18 @@ impl Drop for ComApartment {
     }
 }
 
-/// Run `ShellExecuteExW` with `SW_SHOWNORMAL`. `file` must be NUL-terminated.
-fn shell_execute(file: &[u16]) -> windows::core::Result<()> {
-    shell_execute_in(file, None)
-}
-
-/// [`shell_execute`] with a working directory (NUL-terminated).
-fn shell_execute_in(file: &[u16], dir: Option<&[u16]>) -> windows::core::Result<()> {
-    shell_execute_with(file, dir, SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI)
-}
-
-fn shell_execute_with(file: &[u16], dir: Option<&[u16]>, mask: u32) -> windows::core::Result<()> {
+/// Run `ShellExecuteExW` with `SW_SHOWNORMAL`. `file` and `dir` must be
+/// NUL-terminated; a null `verb` is the file's default one.
+fn shell_execute(
+    verb: PCWSTR,
+    file: &[u16],
+    dir: Option<&[u16]>,
+    mask: u32,
+) -> windows::core::Result<()> {
     let mut info = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
         fMask: mask,
+        lpVerb: verb,
         lpFile: PCWSTR(file.as_ptr()),
         lpDirectory: dir.map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())),
         nShow: SW_SHOWNORMAL.0,
@@ -169,9 +182,11 @@ fn scan(cancel: &AtomicBool) -> Result<ScanOutcome, LaunchError> {
 
     // AppsFolder first: shortcut identity depends on which AUMIDs are packaged.
     let packaged = enumerate_apps_folder(cancel)?;
-    let packaged_keys: BTreeSet<String> =
-        packaged.iter().map(|(aumid, _)| aumid_key(aumid)).collect();
-    for (aumid, name) in packaged {
+    let packaged_keys: BTreeSet<String> = packaged
+        .iter()
+        .map(|(aumid, ..)| aumid_key(aumid))
+        .collect();
+    for (aumid, name, can_elevate) in packaged {
         entries.push(RawEntry {
             id: AppId::Packaged {
                 aumid_key: aumid_key(&aumid),
@@ -179,7 +194,7 @@ fn scan(cancel: &AtomicBool) -> Result<ScanOutcome, LaunchError> {
             display_name: name,
             source: AppSource::AppsFolder,
             icon_key: format!("shell:AppsFolder\\{aumid}"),
-            launch: LaunchSpec::Packaged { aumid },
+            launch: LaunchSpec::Packaged { aumid, can_elevate },
         });
     }
 
@@ -260,8 +275,9 @@ fn collect_links(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Packaged AppsFolder rows as `(aumid, display name)`.
-fn enumerate_apps_folder(cancel: &AtomicBool) -> Result<Vec<(String, String)>, LaunchError> {
+/// Packaged AppsFolder rows as `(aumid, display name, can run as
+/// administrator)`.
+fn enumerate_apps_folder(cancel: &AtomicBool) -> Result<Vec<(String, String, bool)>, LaunchError> {
     let folder: IShellItem =
         unsafe { SHGetKnownFolderItem(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, None) }
             .map_err(|e| LaunchError::from_win("open AppsFolder", &e))?;
@@ -298,7 +314,8 @@ fn enumerate_apps_folder(cancel: &AtomicBool) -> Result<Vec<(String, String)>, L
             .map(take_pwstr)
             .unwrap_or_default();
         if !name.is_empty() {
-            out.push((aumid, name));
+            let host = unsafe { item2.GetUInt32(&PKEY_APP_USER_MODEL_HOST_ENVIRONMENT) };
+            out.push((aumid, name, host.is_ok_and(|h| h == HOST_PACKAGED_DESKTOP)));
         }
     }
     Ok(out)
@@ -392,6 +409,7 @@ fn read_shortcut(
         .filter(|a| !a.is_empty());
 
     let lnk_str = lnk.to_string_lossy().into_owned();
+    let can_elevate = target_can_elevate(&target);
     let resolved = ShortcutTarget {
         target,
         arguments,
@@ -403,6 +421,7 @@ fn read_shortcut(
         source,
         launch: LaunchSpec::Shortcut {
             lnk_path: lnk.to_owned(),
+            can_elevate,
         },
         icon_key: lnk_str,
     })
@@ -454,8 +473,13 @@ pub fn spawn_launch(request: LaunchRequest, wake: Wake) -> std::io::Result<JoinH
     thread::Builder::new()
         .name("smolcast-launch".into())
         .spawn(move || {
-            let LaunchRequest { seq, app_id, spec } = request;
-            let result = launch(&spec);
+            let LaunchRequest {
+                seq,
+                app_id,
+                spec,
+                elevated,
+            } = request;
+            let result = launch(&spec, elevated);
             wake.send(AppEvent::LaunchFinished {
                 seq,
                 app_id,
@@ -464,34 +488,51 @@ pub fn spawn_launch(request: LaunchRequest, wake: Wake) -> std::io::Result<JoinH
         })
 }
 
-fn launch(spec: &LaunchSpec) -> Result<(), LaunchError> {
+/// `elevated` only applies to entries whose `can_elevate` is true; the
+/// launcher asks for it on no others.
+fn launch(spec: &LaunchSpec, elevated: bool) -> Result<(), LaunchError> {
     let _com = ComApartment::enter()?;
+    // `runas` has Windows show its own prompt; smolcast stays unelevated.
+    let verb = if elevated {
+        w!("runas")
+    } else {
+        PCWSTR::null()
+    };
+    let execute = |file: &[u16], dir: Option<&[u16]>| {
+        shell_execute(verb, file, dir, SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI)
+    };
     match spec {
-        LaunchSpec::Shortcut { lnk_path } => {
+        LaunchSpec::Shortcut { lnk_path, .. } => {
             // The original .lnk goes to the shell so its arguments and working
             // directory apply exactly as Explorer would apply them.
             let file = wide_path(lnk_path);
-            shell_execute(&file).map_err(|e| LaunchError::from_win("launch shortcut", &e))
+            execute(&file, None).map_err(|e| LaunchError::from_win("launch shortcut", &e))
         }
         LaunchSpec::Executable { path } => {
             // Its own folder, as a shortcut's default working directory
             // would be; games load data relative to it.
             let dir = path.parent().map(wide_path);
-            shell_execute_in(&wide_path(path), dir.as_deref())
+            execute(&wide_path(path), dir.as_deref())
                 .map_err(|e| LaunchError::from_win("launch program", &e))
         }
         LaunchSpec::Script(script) => crate::win::process::spawn_script(script),
         LaunchSpec::System(action) => crate::win::system::run(*action),
         LaunchSpec::Quicklink { target } => {
             let target = quicklink::expand_variable(target, |name| std::env::var(name).ok());
-            shell_execute(&wide(&target)).map_err(|e| LaunchError::from_win("open quicklink", &e))
+            execute(&wide(&target), None).map_err(|e| LaunchError::from_win("open quicklink", &e))
         }
         LaunchSpec::Command(_) => Err(LaunchError {
             operation: "launch",
             message: "built-in commands open in the palette".into(),
             code: None,
         }),
-        LaunchSpec::Packaged { aumid } => {
+        // Activation cannot elevate; the shell can, through the app's
+        // AppsFolder item.
+        LaunchSpec::Packaged { aumid, .. } if elevated => {
+            execute(&wide(&format!("shell:AppsFolder\\{aumid}")), None)
+                .map_err(|e| LaunchError::from_win("launch app", &e))
+        }
+        LaunchSpec::Packaged { aumid, .. } => {
             let manager: IApplicationActivationManager = unsafe {
                 CoCreateInstance(&ApplicationActivationManager, None, CLSCTX_LOCAL_SERVER)
             }
@@ -693,6 +734,6 @@ fn open_in_background(target: String, mask: u32) {
             let Ok(_com) = ComApartment::enter() else {
                 return;
             };
-            let _ = shell_execute_with(&wide(&target), None, mask);
+            let _ = shell_execute(PCWSTR::null(), &wide(&target), None, mask);
         });
 }
