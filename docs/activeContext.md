@@ -268,6 +268,19 @@ lacks them) in the theme's text color in light and dark, switching theme
 with the picker open, and paste exactly; © and ™ still paste as their
 emoji sequences.
 
+## Footer logo mark (2026-12-29), unverified
+
+Decision 045: the main view's footer shows the bare "s." mark (`16 × 12` pt,
+letter in the text color and full stop in the accent) instead of "smolcast",
+with sub-views keeping their titles. `core::logo` rasterizes `<g id="mark">`
+from `assets/smolcast.svg` into cached letter/dot alpha masks; the website
+palette, `404.html` and the demo film source match (the published film in
+`public/media/` and `public/og.png` keep the previous footer until
+re-recorded/re-rendered with `task web:film` and `task web:render -- og`).
+Windows check: sharp at 100/150/200%, legible in light, dark, high contrast and
+every theme, aligned with the 16-point gutter, footer height unchanged, and
+the "hotkey conflict" message fits beside it.
+
 ## Pending Windows checks
 
 - Installed programs (decision 027, linted for GNU only): Overwatch and

@@ -1650,7 +1650,12 @@ impl AppModel {
         .map(|(_, label)| label);
         fixed_row(ui, theme::FOOTER_HEIGHT, |ui| {
             ui.add_space(f32::from(theme::GUTTER));
-            ui.label(RichText::new(crumb.unwrap_or("smolcast")).small().weak());
+            match crumb {
+                Some(title) => {
+                    ui.label(RichText::new(title).small().weak());
+                }
+                None => theme::footer_logo(ui),
+            }
             match &self.hotkey_status {
                 HotkeyStatus::Active { canonical } if crumb.is_none() => {
                     ui.scope(|ui| {

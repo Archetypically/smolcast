@@ -14,8 +14,9 @@ reference for anyone changing the UI. The tokens live in
   decoration.
 - **One accent, used sparingly.** Each theme has one accent; the default
   is the brand red (`#FF6363`, the full stop of the "s." icon). It marks where you are: the text cursor, text selection, links
-  and the selected row's pip, plus two grace notes: the heart on the About
-  page, and the check mark when setup finishes. Row selection is a soft gray fill, never an accent fill.
+  and the selected row's pip, plus three grace notes: the full stop of the
+  footer's "s." mark (decision 045), the heart on the About page, and the check
+  mark when setup finishes. Row selection is a soft gray fill, never an accent fill.
 - **Edges dissolve.** Dividers fade out toward the window's edges, and a
   list's edge row dims while more rows wait beyond it.
 - **One column.** The search glyph, back button and row icons share a
@@ -57,8 +58,9 @@ From top to bottom, all sections span the full window width:
    header's right side shows "Indexing apps…" (first scan) or "Refreshing
    apps…" with a spinner. The list stays usable.
 4. **Footer action bar.** A divider, then a 40-point bar pinned to the bottom
-   of the window. Left: where you are ("smolcast" or the view title), plus the
-   summon key as a key cap at the root. Right: the main action with its key
+   of the window. Left: at the root, the bare "s." logo mark (16 × 12 pt, letter
+   in the text color and full stop in the accent; decision 045) plus the summon
+   key as key caps; in sub-views, the view title in small gray text. Right: the main action with its key
    caps (`Open Application Enter`, `Paste Enter`, `Save Ctrl S`,
    `Delete Enter` while confirming a snippet delete, `Run Enter` and
    `Untrack Enter` in Manage Scripts), then
@@ -312,7 +314,8 @@ palette is idle.
   `theme::ROW_STRIDE`, never magic numbers.
 - **Color only for status.** Warnings are amber and errors are red, in small
   text. Nothing else gets color, except the accent where Principles allow it
-  (the selection pip, the About page's heart, setup's check mark).
+  (the selection pip, the footer mark's full stop, the About page's heart,
+  setup's check mark).
 - **Check new views in both modes and every theme.** Also check them at 100%, 150% and 200%
   scaling, with reduced motion on, and under a high-contrast theme.
 - **Animate paint, never input.** New motion goes through `core::motion`
@@ -468,8 +471,8 @@ The website (`website/`, decision 030) speaks the same language on the web:
 - **Type**: the system UI stack led by Segoe UI Variable, Cascadia Code for
   code; no web fonts. Headlines are tight (−0.035 em) and short.
 - **Accent**: as in the app. The red marks the caret, the selection pip,
-  a section reached from the palette, the tour's play glyph and the
-  footer heart; buttons are neutral (text-colored fill). The headline
+  the palette footer's "s." full stop, a section reached from the palette,
+  the tour's play glyph and the footer heart; buttons are neutral (text-colored fill). The headline
   "The smol command palette for Windows." ends on a red full stop, the
   icon's "s." at headline size (`.dot`), and "smol" has a red underline
   (`.smol`) that draws in once on the hero. Words stay in the text color:
