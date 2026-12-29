@@ -100,7 +100,7 @@ smolcast is written in Rust with egui and the Windows APIs. It imports only Wind
 
 See how smolcast stacks up as an alternative to [Raycast for Windows](https://smolcast.evanlee.engineer/compare/raycast), [PowerToys Command Palette](https://smolcast.evanlee.engineer/compare/powertoys-command-palette) and [Flow Launcher](https://smolcast.evanlee.engineer/compare/flow-launcher), or [every Windows launcher alternative side by side](https://smolcast.evanlee.engineer/compare/).
 
-- **8 MB** One executable. No installer, admin rights or runtime.
+- **8 MB** One executable. Built-in setup or portable, no admin rights or runtime.
 - **0%** CPU while hidden. It wakes on the hotkey and nothing else.
 - **0** Extensions, accounts, AI features or telemetry.
 - **MIT** Open source. Read it, build it, change it.
@@ -147,9 +147,9 @@ url  = "https://github.com/search?q={query}"
 - About 8 MB
 - Free
 
-1.  Put `smolcast-<version>-x86_64.exe` in a folder you can write to, such as `%LOCALAPPDATA%\Programs\smolcast`, and run it.
+1.  Run `smolcast-<version>-x86_64.exe` and follow setup to install it to `%LOCALAPPDATA%\Programs\smolcast` (or choose **Run without installing**; a `-portable.zip` is on the release page too).
 2.  Press `Ctrl`+`Alt`+`Space` and start typing.
-3.  Turn on **Start smolcast when you sign in** in its settings to keep it around.
+3.  Turn on **Start smolcast when you sign in** during setup or in its settings to keep it around.
 
  (Releases are not code-signed yet, so SmartScreen may warn about the first download. Updates installed from inside smolcast are checked against the release’s SHA-256 checksum. Read the [code signing policy](https://smolcast.evanlee.engineer/code-signing).)
 
@@ -206,7 +206,7 @@ Open **smolcast settings** from the palette and record a new one, or set `summon
 
 ### How do I uninstall it?
 
-Turn off **Start smolcast when you sign in**, choose Quit from its tray icon, then delete the executable and the `smolcast` folders in `%APPDATA%` and `%LOCALAPPDATA%`. There is no installer, so nothing else is left behind.
+Uninstall an installed copy from **Settings > Apps > Installed apps** (it removes the app, shortcuts and sign-in entry, and offers to delete your settings and clipboard history). For a portable copy, turn off **Start smolcast when you sign in**, quit it from the tray, and delete its folder and the `smolcast` folders in `%APPDATA%` and `%LOCALAPPDATA%`.
 
 ---
 

@@ -222,7 +222,7 @@
                 "name": "How do I uninstall it?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Turn off Start smolcast when you sign in, choose Quit from its tray icon, then delete the executable and the smolcast folders in %APPDATA% and %LOCALAPPDATA%. There is no installer, so nothing else is left behind."
+                  "text": "Uninstall an installed copy from Settings > Apps > Installed apps (it removes the app, shortcuts and sign-in entry, and offers to delete your settings and clipboard history). For a portable copy, turn off Start smolcast when you sign in, quit it from the tray, and delete its folder and the smolcast folders in %APPDATA% and %LOCALAPPDATA%."
                 }
               }
             ]
@@ -807,7 +807,8 @@
         </div>
         <ul class="figures">
           <li>
-            <span class="figure">8&nbsp;MB</span><span>One executable. No installer, admin rights or runtime.</span>
+            <span class="figure">8&nbsp;MB</span
+            ><span>One executable. Built-in setup or portable, no admin rights or runtime.</span>
           </li>
           <li><span class="figure">0%</span><span>CPU while hidden. It wakes on the hotkey and nothing else.</span></li>
           <li><span class="figure">0</span><span>Extensions, accounts, AI features or telemetry.</span></li>
@@ -897,14 +898,15 @@
           </div>
           <ol class="steps">
             <li>
-              Put <code>smolcast-&lt;version&gt;-x86_64.exe</code> in a folder you can write to, such as
-              <code>%LOCALAPPDATA%\Programs\smolcast</code>, and run it.
+              Run <code>smolcast-&lt;version&gt;-x86_64.exe</code> and follow setup to install it to
+              <code>%LOCALAPPDATA%\Programs\smolcast</code> (or choose <b>Run without installing</b>; a
+              <code>-portable.zip</code> is on the release page too).
             </li>
             <li>
               Press <kbd class="cap" data-key="Control">Ctrl</kbd><kbd class="cap" data-key="Alt">Alt</kbd
               ><kbd class="cap" data-key=" ">Space</kbd> and start typing.
             </li>
-            <li>Turn on <b>Start smolcast when you sign in</b> in its settings to keep it around.</li>
+            <li>Turn on <b>Start smolcast when you sign in</b> during setup or in its settings to keep it around.</li>
           </ol>
           <p class="note">
             Releases are not code-signed yet, so SmartScreen may warn about the first download. Updates installed from
@@ -1014,9 +1016,10 @@ task build-release</code></pre>
           <div>
             <h3>How do I uninstall it?</h3>
             <p>
-              Turn off <b>Start smolcast when you sign in</b>, choose Quit from its tray icon, then delete the
-              executable and the <code>smolcast</code> folders in <code>%APPDATA%</code> and
-              <code>%LOCALAPPDATA%</code>. There is no installer, so nothing else is left behind.
+              Uninstall an installed copy from <b>Settings &gt; Apps &gt; Installed apps</b> (it removes the app,
+              shortcuts and sign-in entry, and offers to delete your settings and clipboard history). For a portable
+              copy, turn off <b>Start smolcast when you sign in</b>, quit it from the tray, and delete its folder and
+              the <code>smolcast</code> folders in <code>%APPDATA%</code> and <code>%LOCALAPPDATA%</code>.
             </p>
           </div>
         </div>

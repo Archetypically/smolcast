@@ -51,7 +51,7 @@ Bold marks where smolcast comes out ahead, and only where the other side publish
 | AI | No | AI Chat |
 | Window management | No | Window layouts |
 | **Under the hood** |  |  |
-| Download | 8 MB, one .exe (No installer) | WinGet, Scoop or Chocolatey (Size not published) |
+| Download | 8 MB, one .exe (Built-in setup or portable) | WinGet, Scoop or Chocolatey (Size not published) |
 | Idle | 0% CPU while hidden | About 150 MB of memory |
 | Privacy | No telemetry ([One daily update check](https://smolcast.evanlee.engineer/privacy), can be turned off) | See the project |
 

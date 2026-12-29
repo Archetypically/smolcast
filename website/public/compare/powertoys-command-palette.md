@@ -51,7 +51,7 @@ Bold marks where smolcast comes out ahead, and only where the other side publish
 | AI | No | No |
 | Window management | No | Window switching |
 | **Under the hood** |  |  |
-| Download | **8 MB, one .exe** (No installer) (the better pick) | 309 MB installer (The whole PowerToys suite) |
+| Download | **8 MB, one .exe** (Built-in setup or portable) (the better pick) | 309 MB installer (The whole PowerToys suite) |
 | Idle | 0% CPU while hidden | Not published |
 | Privacy | **No telemetry** ([One daily update check](https://smolcast.evanlee.engineer/privacy), can be turned off) (the better pick) | Diagnostic data (Can be turned off) |
 

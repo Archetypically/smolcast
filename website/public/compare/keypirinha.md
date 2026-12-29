@@ -51,7 +51,7 @@ Bold marks where smolcast comes out ahead, and only where the other side publish
 | AI | No | Not listed |
 | Window management | No | Switch to a running app |
 | **Under the hood** |  |  |
-| Download | 8 MB, one .exe (No installer) | Installer or portable (Size not published) |
+| Download | 8 MB, one .exe (Built-in setup or portable) | Installer or portable (Size not published) |
 | Idle | 0% CPU while hidden | Not published |
 | Privacy | No telemetry ([One daily update check](https://smolcast.evanlee.engineer/privacy), can be turned off) | See its site |
 
@@ -78,7 +78,7 @@ Two plugin launchers that still ship updates: [smolcast vs Flow Launcher](https:
 
 - Web searchesQuicklinks with a `{query}` URL
 - Python pluginsTracked script files: a `.py` runs with its arguments and an optional hotkey
-- Portablesmolcast is one .exe in any folder you can write to; settings live in `%APPDATA%`
+- PortableDownload the `-portable.zip` (or choose **Run without installing**); settings live in `%APPDATA%`
 
 ## Try smolcast
 

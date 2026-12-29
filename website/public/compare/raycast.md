@@ -51,7 +51,7 @@ Bold marks where smolcast comes out ahead, and only where the other side publish
 | AI | No | Pro (Quick AI and AI Chat) |
 | Window management | No | Built in |
 | **Under the hood** |  |  |
-| Download | 8 MB, one .exe (No installer) | Microsoft Store or WinGet (Size not published) |
+| Download | 8 MB, one .exe (Built-in setup or portable) | Microsoft Store or WinGet (Size not published) |
 | Idle | 0% CPU while hidden | Not published |
 | Privacy | **No telemetry** ([One daily update check](https://smolcast.evanlee.engineer/privacy), can be turned off) (the better pick) | Collects usage data for analytics (Per its privacy policy) |
 
