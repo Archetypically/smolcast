@@ -383,7 +383,7 @@ impl SetupView {
                 });
             })
             .response;
-        let drag = ui.interact(response.rect, ui.id().with("drag"), Sense::drag());
+        let drag = ui.interact(response.rect, ui.scope_id().with("drag"), Sense::drag());
         if drag.drag_started() {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
         }
@@ -976,7 +976,7 @@ fn progress_bar(ui: &mut egui::Ui, fraction: f32) {
     painter.rect_filled(rect, 3, ui.visuals().extreme_bg_color);
     let shown = ui
         .ctx()
-        .animate_value_with_time(ui.id().with("progress"), fraction, 0.15);
+        .animate_value_with_time(ui.scope_id().with("progress"), fraction, 0.15);
     let mut fill = rect;
     fill.set_width(rect.width() * shown);
     painter.rect_filled(fill, 3, ui.visuals().text_color().gamma_multiply(0.7));
@@ -1071,7 +1071,7 @@ fn not_installed(ui: &mut egui::Ui) {
 /// fill fades in behind it, and while the pointer holds it down it presses
 /// in to 96% (DESIGN.md, Motion). For the footer's right-to-left layout.
 fn footer_action(ui: &mut egui::Ui, label: &str, keys: &[&str]) -> egui::Response {
-    let id = ui.id().with(label);
+    let id = ui.scope_id().with(label);
     let (press, last) = pressed(ui, id);
     // Reserve the fill's place under the label, then fill it once the
     // label's rect is known.

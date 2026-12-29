@@ -287,7 +287,7 @@ fn cell_ui(
     // stale hover.
     let hover = motion::hover(ui, response.id, response.hovered() && !selected);
     if selected {
-        let at = motion::glide(ui, ui.id().with("selection"), rect);
+        let at = motion::glide(ui, ui.scope_id().with("selection"), rect);
         ui.painter().rect_filled(at, 8.0, theme::selected_fill(ui));
     } else {
         let fill = ui.visuals().widgets.hovered.weak_bg_fill;

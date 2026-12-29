@@ -159,12 +159,12 @@ fn row_contents(
     );
     let response = ui.interact(
         rect,
-        ui.id().with(("row", rect.min.y as i32)),
+        ui.scope_id().with(("row", rect.min.y as i32)),
         Sense::click(),
     );
     let hover = motion::hover(ui, response.id, response.hovered() && !selected);
     let shape = if selected {
-        let at = motion::glide(ui, ui.id().with("selection"), rect);
+        let at = motion::glide(ui, ui.scope_id().with("selection"), rect);
         Shape::Vec(vec![
             Shape::rect_filled(at, 8, theme::selected_fill(ui)),
             theme::selection_pip(ui, at),

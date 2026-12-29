@@ -2,6 +2,8 @@
 //! the main thread for the life of the app. Left-button release on the icon also
 //! opens the palette; the menu offers Open palette, Refresh, and Quit.
 
+use std::sync::Arc;
+
 use tray_icon::menu::{Menu, MenuEvent, MenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
@@ -42,7 +44,7 @@ pub fn install_event_handlers(wake: Wake, window: Option<PaletteWindow>) {
         }
     };
     let menu_wake = wake.clone();
-    MenuEvent::set_event_handler(Some(move |event: MenuEvent| {
+    MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
         let command = match event.id().0.as_str() {
             MENU_OPEN => {
                 open();
@@ -53,7 +55,7 @@ pub fn install_event_handlers(wake: Wake, window: Option<PaletteWindow>) {
             _ => return,
         };
         menu_wake.send(AppEvent::Tray(command));
-    }));
+    })));
 
     TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
         if let TrayIconEvent::Click {
@@ -72,7 +74,7 @@ pub fn install_event_handlers(wake: Wake, window: Option<PaletteWindow>) {
 
 /// Remove both tray handlers (shutdown).
 pub fn clear_event_handlers() {
-    MenuEvent::set_event_handler(None::<fn(MenuEvent)>);
+    MenuEvent::set_event_handler(None);
     TrayIconEvent::set_event_handler(None::<fn(TrayIconEvent)>);
 }
 

@@ -16,8 +16,8 @@ One Cargo package with two targets:
 Dependencies are pinned exactly in `Cargo.toml` and locked; the toolchain is
 pinned in `rust-toolchain.toml` (1.98.1, rustfmt + clippy). Host crates:
 fuzzy-matcher, image (BMP only), serde, serde_json, toml, toml_edit,
-unicode-segmentation. Windows-only: eframe/egui 0.36.2 (Glow), global-hotkey,
-tray-icon, raw-window-handle, windows 0.62.2. Adding a crate needs a reason
+unicode-segmentation. Windows-only: eframe/egui 0.37.0 (Glow), global-hotkey,
+tray-icon, raw-window-handle, windows 0.101.0. Adding a crate needs a reason
 the standard library or the selected Windows APIs cannot cover (§0, §3).
 
 ## Platform constraints

@@ -9,11 +9,11 @@ use egui::{Context, Id, Rect, Ui};
 use crate::core::motion::GLIDE_SECS;
 
 fn reduced_id() -> Id {
-    Id::new("smolcast-motion-reduced")
+    Id::unique("smolcast-motion-reduced")
 }
 
 fn epoch_id() -> Id {
-    Id::new("smolcast-motion-epoch")
+    Id::unique("smolcast-motion-epoch")
 }
 
 /// Set by the host from the `reduce_motion` setting and Windows' animation
