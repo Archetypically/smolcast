@@ -35,9 +35,14 @@ smolcast is a Windows take on [Tinycast](https://github.com/abue-ammar/tinycast)
 
 ## Install
 
-Download `smolcast-<version>-x86_64.exe` from the latest [release](https://github.com/Archetypically/smolcast/releases/latest), or build it from source (below). Put it in a folder you can write to, such as `%LOCALAPPDATA%\Programs\smolcast`, rename it `smolcast.exe` if you like, and run it. Turn on **Start smolcast when you sign in** in its settings to keep it around.
+Download from the latest [release](https://github.com/Archetypically/smolcast/releases/latest), or build it from source (below):
 
-smolcast runs as a normal user and needs no installer, admin rights, or runtime. Releases are not code-signed yet, so Windows SmartScreen may warn about the first download; updates installed from inside smolcast come only from this repository's GitHub releases and are checked against the release's SHA-256 checksum, which catches a corrupted download but is not a signature. The [code signing policy](https://smolcast.evanlee.engineer/code-signing) says how releases will be signed and how to check one.
+- **`smolcast-<version>-x86_64.exe`**: run it, and its first start offers setup. Setup copies smolcast to `%LOCALAPPDATA%\Programs\smolcast` or a folder you choose, can add it to the Start menu, adds it to **Settings > Apps > Installed apps**, and can start it when you sign in. Choose **Run without installing** to run it where it is.
+- **`smolcast-<version>-x86_64-portable.zip`**: the same exe beside a `smolcast.portable` file, which keeps it portable, so it never offers setup. Unzip it to any folder you can write to and run `smolcast.exe`. To start it when you sign in, turn on **Start smolcast when you sign in** in its settings.
+
+Either way smolcast runs as a normal user, needs no admin rights or runtime, and updates itself in place. Uninstall an installed copy from **Settings > Apps > Installed apps**. To remove a portable copy, quit it from the tray and delete its folder. To install a copy you have been running portably, quit it from the tray, then run `smolcast.exe --setup`.
+
+Releases are not code-signed yet, so Windows SmartScreen may warn about the first download; updates installed from inside smolcast come only from this repository's GitHub releases and are checked against the release's SHA-256 checksum, which catches a corrupted download but is not a signature. The [code signing policy](https://smolcast.evanlee.engineer/code-signing) says how releases will be signed and how to check one.
 
 ## Using it
 

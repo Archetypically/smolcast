@@ -17,6 +17,21 @@ pub const GLIDE_SECS: f32 = 0.08;
 pub const POP_SECS: f32 = 0.12;
 /// The back arrow leaning toward the pointer, in seconds.
 pub const LEAN_SECS: f32 = 0.10;
+/// A chunk of setup's welcome page rising into place (plan §16). An
+/// entrance seen once per install, so it may run longer than a reaction.
+pub const REVEAL: Duration = Duration::from_millis(200);
+/// When each welcome chunk starts, after the window opens: uneven gaps of
+/// 30 to 40 ms, so the page reads top to bottom without marching. The last
+/// chunk lands 300 ms in, inside DESIGN.md's 350 ms for an entrance.
+pub const REVEAL_DELAYS_MS: [u64; 4] = [0, 30, 60, 100];
+/// Setup's finished check mark drawing itself, once, after the page has
+/// slid in.
+pub const DRAW_CHECK: Duration = Duration::from_millis(240);
+pub const DRAW_CHECK_DELAY: Duration = Duration::from_millis(80);
+/// A clickable control pressed down: scale and timing (Emil Kowalski's and
+/// Jakub Krehel's press guidance: 0.96, about 150 ms, ease out).
+pub const PRESS_SCALE: f32 = 0.96;
+pub const PRESS_SECS: f32 = 0.15;
 /// A key cap lighting up while its key is held, in seconds.
 pub const KEY_HELD_SECS: f32 = 0.06;
 
@@ -105,6 +120,25 @@ pub fn navigate_look(t: f32, forward: bool, reduced: bool) -> (f32, f32) {
     (offset, eased)
 }
 
+/// Linear progress from 0 to 1 of a `duration` that starts `delay` after
+/// `start`.
+pub fn progress_after(start: Instant, delay: Duration, duration: Duration, now: Instant) -> f32 {
+    let elapsed = now.saturating_duration_since(start).saturating_sub(delay);
+    if duration.is_zero() {
+        return 1.0;
+    }
+    (elapsed.as_secs_f32() / duration.as_secs_f32()).min(1.0)
+}
+
+/// Vertical offset (in points) and opacity of a chunk rising into place at
+/// linear progress `t`. Reduced motion keeps the fade and drops the rise.
+pub fn reveal_look(t: f32, reduced: bool) -> (f32, f32) {
+    const RISE: f32 = 8.0;
+    let eased = ease_out(t);
+    let offset = if reduced { 0.0 } else { RISE * (1.0 - eased) };
+    (offset, eased)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -171,5 +205,16 @@ mod tests {
         assert!(navigate_look(0.0, false, false).0 < 0.0);
         assert_eq!(navigate_look(1.0, true, false), (0.0, 1.0));
         assert_eq!(navigate_look(0.0, true, true), (0.0, 0.0));
+    }
+
+    #[test]
+    fn reveal_waits_for_its_delay_then_rises_and_reduced_only_fades() {
+        let t0 = Instant::now();
+        assert_eq!(progress_after(t0, ms(100), ms(200), t0 + ms(50)), 0.0);
+        assert!((progress_after(t0, ms(100), ms(200), t0 + ms(200)) - 0.5).abs() < 1e-3);
+        assert_eq!(progress_after(t0, ms(100), ms(200), t0 + ms(900)), 1.0);
+        assert_eq!(reveal_look(1.0, false), (0.0, 1.0));
+        assert!(reveal_look(0.0, false).0 > 0.0);
+        assert_eq!(reveal_look(0.0, true), (0.0, 0.0));
     }
 }

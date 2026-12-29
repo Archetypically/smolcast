@@ -894,7 +894,7 @@ fn open_config_file(path: &Path) {
 /// fonts, which remain as fallbacks for glyphs they lack, and add Windows'
 /// icon font as its own family (`theme::ICON_FAMILY`). A family that is not
 /// installed, or a missing file, keeps that part at its default.
-fn install_fonts(ctx: &Context, font: &str) {
+pub(crate) fn install_fonts(ctx: &Context, font: &str) {
     let mut fonts = egui::FontDefinitions::default();
     let mut text_fonts = Vec::new();
     let font = font.trim();

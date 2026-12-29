@@ -20,6 +20,7 @@ pub mod paste;
 pub mod persistence;
 pub mod placement;
 pub mod process;
+pub mod setup;
 pub mod shell;
 pub mod single_instance;
 pub mod system;

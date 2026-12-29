@@ -16,5 +16,7 @@ pub mod notice;
 pub mod report_view;
 pub mod script_view;
 pub mod settings_view;
+pub mod setup_host;
+pub mod setup_view;
 pub mod snippet_view;
 pub mod theme;
