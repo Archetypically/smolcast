@@ -79,6 +79,7 @@ const SVG = {
   back: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8H3.5M7.5 3.75 3.25 8l4.25 4.25"/></svg>',
   arrow:
     '<svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 6h20M16 1.5 21 6l-5 4.5"/></svg>',
+  logo: '<svg class="logo" viewBox="71.73 83.57 122.27 90.56" width="16" height="12" role="img" aria-label="smolcast"><path class="letter" d="M111.84 174.13C134.48 174.13 150.23 162.81 150.23 145.5C150.23 132.79 142.19 125.24 124.72 121.8L108.32 118.6C101.67 117.2 97.82 114.33 97.82 109.9C97.82 104.73 102.82 100.71 111.1 100.71C119.64 100.71 125.54 105.88 125.71 112.86H148.1C147.61 94.81 132.84 83.57 110.45 83.57C87.89 83.57 73.7 94.4 73.7 110.8C73.7 124.26 82.64 132.79 99.46 136.07L114.63 139.02C121.69 140.42 125.87 143.12 125.87 147.72C125.87 153.05 120.37 156.82 111.43 156.82C102 156.82 96.42 152.31 95.52 144.77H71.73C73.21 163.39 89.37 174.13 111.84 174.13Z"/><circle class="stop" cx="177" cy="156" r="17"/></svg>',
 };
 
 function svg(name) {
@@ -297,7 +298,7 @@ function render() {
 
   // Footer: where you are and the summon key on the left; the action on the
   // right, then Back in a sub-view.
-  const footer = el("div", "footer", el("span", null, crumb ?? "smolcast"));
+  const footer = el("div", "footer", crumb ? el("span", null, crumb) : svg("logo"));
   if (!crumb) footer.append(...caps("Ctrl", "Alt", "Space"));
   const right = el("div", "right");
   const action = ui.rows[ui.sel]?.action;

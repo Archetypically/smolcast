@@ -822,6 +822,21 @@ a.pal-row {
   font-weight: 500;
 }
 
+.pal-footer .pal-logo {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 12px;
+}
+
+.pal-footer .pal-logo .letter {
+  fill: var(--text);
+}
+
+.pal-footer .pal-logo .stop {
+  fill: var(--accent);
+}
+
 .pal-footer .act {
   color: var(--text);
 }

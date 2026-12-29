@@ -584,6 +584,21 @@ body {
   white-space: nowrap;
 }
 
+.footer .logo {
+  display: block;
+  flex: none;
+  width: 16px;
+  height: 12px;
+}
+
+.footer .logo .letter {
+  fill: var(--text);
+}
+
+.footer .logo .stop {
+  fill: var(--accent);
+}
+
 .footer .right {
   margin-left: auto;
   display: flex;
