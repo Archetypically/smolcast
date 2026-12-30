@@ -452,6 +452,9 @@ older than an hour after sleep; idle CPU 0 with a city set.
   `eframe_host::ui` re-hides it on the first pass. Invisible windows repaint
   at most every 100 ms, which the summon fast path works around (§2.1).
   `App` is `logic(ctx)` + `ui(ui)`; there is no `update`.
+- **eframe upgrades**: default features are off, so a behavior that becomes a
+  feature is lost without an error, as the Windows clipboard was in 0.37
+  (§2.1). Compare the crates' `[features]` first.
 - **egui**: a new zoom factor applies next frame, and window sizes are in
   zoomed points; keyboard zoom is disabled. A focused TextEdit strokes
   `visuals.selection.stroke` (width set to 0). Modifier keys arrive as their

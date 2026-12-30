@@ -4,7 +4,7 @@ slug: desktop-smoke-test-in-ci
 author: archetypically
 status: resolved
 created: 2026-10-22
-updated: 2026-10-22
+updated: 2026-12-30
 tags: [testing, ci]
 ---
 
@@ -55,7 +55,8 @@ may reset smolcast's state and type freely there.
   desktop (standing rule). CI's Windows job runs it with `--ignored` and
   uploads a desktop screenshot on failure.
 - It covers: single instance, hotkey summon and Esc, calculator paste,
-  clipboard history paste, emoji paste, launching a Start Menu shortcut.
+  copy and paste between the search and other apps, clipboard history paste,
+  emoji paste, launching a Start Menu shortcut.
   Add a step only for a user path that has regressed or is hard to verify by
   hand; keep it short.
 - The runner has no GPU and only OpenGL 1.1, which Glow refuses; CI puts

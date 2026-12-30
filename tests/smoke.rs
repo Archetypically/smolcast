@@ -30,8 +30,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
     KEYEVENTF_UNICODE, MAPVK_VK_TO_VSC, MOD_ALT, MOD_CONTROL, MOUSE_EVENT_FLAGS,
     MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEINPUT, MapVirtualKeyW, RegisterHotKey,
-    SendInput, UnregisterHotKey, VIRTUAL_KEY, VK_CONTROL, VK_ESCAPE, VK_H, VK_MENU, VK_RETURN,
-    VK_SHIFT, VK_SPACE,
+    SendInput, UnregisterHotKey, VIRTUAL_KEY, VK_A, VK_CONTROL, VK_ESCAPE, VK_H, VK_MENU,
+    VK_RETURN, VK_SHIFT, VK_SPACE, VK_V, VK_X,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DispatchMessageW, EnumWindows, GetForegroundWindow, GetMessageW,
@@ -86,6 +86,25 @@ fn smoke() {
         app.summon();
         type_and_enter("6*7");
         target.wait_for_text("42");
+    });
+
+    // Only eframe's `clipboard` feature connects text fields to Windows.
+    step("the search pastes from and cuts to other apps", || {
+        set_clipboard("smolcast smoke copied elsewhere");
+        target.clear();
+        target.focus();
+        app.summon();
+        ctrl(VK_V);
+        type_text(" and back");
+        thread::sleep(SETTLE);
+        ctrl(VK_A);
+        ctrl(VK_X);
+        thread::sleep(SETTLE);
+        key(VK_ESCAPE);
+        app.wait_hidden();
+        target.focus();
+        ctrl(VK_V);
+        target.wait_for_text("smolcast smoke copied elsewhere and back");
     });
 
     step("clipboard history pastes a copied entry", || {
@@ -560,6 +579,15 @@ fn mouse_input(flags: MOUSE_EVENT_FLAGS) -> INPUT {
 
 fn key(vk: VIRTUAL_KEY) {
     send(&[key_input(vk, false), key_input(vk, true)]);
+}
+
+fn ctrl(vk: VIRTUAL_KEY) {
+    send(&[
+        key_input(VK_CONTROL, false),
+        key_input(vk, false),
+        key_input(vk, true),
+        key_input(VK_CONTROL, true),
+    ]);
 }
 
 fn ctrl_shift(vk: VIRTUAL_KEY) {

@@ -148,6 +148,10 @@ responsible for:
 - self-write and exclusion markers;
 - forwarding fully owned `ClipboardEntry` values to the UI.
 
+The exception is copy, cut and paste inside smolcast's own text fields: egui
+does those on the UI thread (§2.1), without the self-write marker, so history
+records them like any other app's copy.
+
 The UI sends `ClipboardCommand` values over an mpsc channel. After enqueueing a
 command it calls `PostMessageW(clipboard_hwnd, WM_APP + 1, 0, 0)` so the message
 loop wakes and drains commands. In milestone 1 the thread sends its HWND through
@@ -208,10 +212,11 @@ path (WGL, or EGL only when suitable EGL libraries are present). Windows does no
 provide a general system ANGLE runtime and smolcast does not bundle
 `libEGL.dll`/`libGLESv2.dll`.
 
-Initial eframe features are exactly `glow` and `default_fonts`; disable default
-features. The default fonts make milestone 1 text reliable and give the approved
-monochrome emoji baseline. Measure their binary cost before considering system-font
-replacement.
+Eframe features are exactly `clipboard`, `glow` and `default_fonts`; disable
+default features. Without `clipboard`, optional since eframe 0.37, text fields
+copy and paste only within smolcast. The default fonts make milestone 1 text
+reliable and give the approved monochrome emoji baseline. Measure their binary
+cost before considering system-font replacement.
 
 The root viewport is created hidden. The first frame shows it when the user
 started smolcast (no `--login` from the Run entry, no startup-task activation
@@ -317,7 +322,7 @@ eframe/egui family versions identical.
 
 | Crate | Candidate | Features / role |
 | --- | --- | --- |
-| `eframe` | `0.36.2` | `default-features = false`, `glow`, `default_fonts`. |
+| `eframe` | `0.36.2` | `default-features = false`, `glow`, `default_fonts`; since 0.37 also `clipboard` (§2.1). |
 | `egui` | `0.36.2` | direct UI contract; `default-features = false`, `default_fonts`. |
 | `global-hotkey` | `0.8.0` | summon and optional script hotkeys; handler wakeups. |
 | `tray-icon` | `0.25.1` | tray icon/menu; handler wakeups. |
