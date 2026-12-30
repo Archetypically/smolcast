@@ -1,6 +1,6 @@
 //! A minimal HTTPS GET over WinHTTP, the system's own HTTP stack (plan §13):
 //! no TLS crate, the system proxy settings, and system certificate checks.
-//! Used only by the updater.
+//! Used by the updater, and by the weather once the user adds a city (§17).
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, Ordering};

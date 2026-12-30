@@ -1,8 +1,9 @@
 //! Form writes to `config.toml`: the settings form (plan §12.7), the snippet
-//! editor (§10.6), and the script editor (§10.3). The file stays the single
-//! source of truth: each edit touches only the keys whose values changed,
-//! preserving comments, formatting, key order, and every other table, and the
-//! result is re-validated and round-trip checked before the caller writes it.
+//! editor (§10.6), the script editor (§10.3), and the weather city (§17). The
+//! file stays the single source of truth: each edit touches only the keys
+//! whose values changed, preserving comments, formatting, key order, and every
+//! other table, and the result is re-validated and round-trip checked before
+//! the caller writes it.
 //!
 //! The §10.2 rules hold: an existing file that does not parse or validate
 //! (including a newer `schema_version`) is never overwritten, and an absent
@@ -14,8 +15,8 @@ use std::path::Path;
 use toml_edit::{Array, DocumentMut, InlineTable, Item, Table, TableLike, Value};
 
 use super::config::{
-    ConfigError, ConfigFile, SCHEMA_VERSION, ScriptConfig, Settings, SnippetConfig, parse_str,
-    validation,
+    ConfigError, ConfigFile, SCHEMA_VERSION, ScriptConfig, Settings, SnippetConfig,
+    TemperatureUnit, WeatherConfig, parse_str, validation,
 };
 
 /// One form save.
@@ -24,6 +25,8 @@ pub enum ConfigEdit {
     Settings(Settings),
     Snippet(SnippetEdit),
     Script(ScriptEdit),
+    /// Set the weather city and unit, or remove them with `None` (§17).
+    Weather(Option<WeatherConfig>),
 }
 
 /// A script-editor save (§10.3), shaped like [`SnippetEdit`].
@@ -65,6 +68,7 @@ pub fn apply(
         ConfigEdit::Settings(settings) => write_settings(existing, settings, path),
         ConfigEdit::Snippet(edit) => write_snippet(existing, edit, path),
         ConfigEdit::Script(edit) => write_script(existing, edit, path),
+        ConfigEdit::Weather(weather) => write_weather(existing, weather.as_ref(), path),
     }
 }
 
@@ -191,6 +195,51 @@ pub fn write_script(
     )
 }
 
+/// Return the new file text with the `[weather]` table set to `weather`, or
+/// removed. Everything else is left byte-identical.
+fn write_weather(
+    existing: Option<&str>,
+    weather: Option<&WeatherConfig>,
+    path: &Path,
+) -> Result<String, ConfigError> {
+    let (mut doc, mut expected) = open_or_new(existing, path)?;
+    let old = std::mem::replace(&mut expected.weather, weather.cloned());
+    expected.validate(path)?;
+    match weather {
+        Some(weather) => {
+            let table = doc
+                .as_table_mut()
+                .entry("weather")
+                .or_insert_with(|| Item::Table(Table::new()))
+                .as_table_like_mut()
+                .ok_or_else(|| validation(path, "weather is not a table".into()))?;
+            set_weather_fields(table, weather, old.as_ref());
+        }
+        None => {
+            doc.as_table_mut().remove("weather");
+        }
+    }
+    let text = doc.to_string();
+    if parse_str(&text, path)? != expected {
+        return Err(validation(path, "edited file did not round-trip".into()));
+    }
+    Ok(text)
+}
+
+/// The existing file to edit, or the default one for an absent file.
+fn open_or_new(
+    existing: Option<&str>,
+    path: &Path,
+) -> Result<(DocumentMut, ConfigFile), ConfigError> {
+    match existing {
+        Some(text) => open_document(text, path),
+        None => Ok((
+            new_document(&Settings::default(), path)?,
+            ConfigFile::default(),
+        )),
+    }
+}
+
 /// A `[<key>.<id>]` table family the forms edit.
 struct Kind<T> {
     /// Singular, for messages.
@@ -210,13 +259,7 @@ fn write_entry<T: Clone>(
     kind: Kind<T>,
     (id, put): (&String, Option<(&T, bool)>),
 ) -> Result<String, ConfigError> {
-    let (mut doc, mut expected) = match existing {
-        Some(text) => open_document(text, path)?,
-        None => (
-            new_document(&Settings::default(), path)?,
-            ConfigFile::default(),
-        ),
-    };
+    let (mut doc, mut expected) = open_or_new(existing, path)?;
     let name = kind.name;
     let gone = || validation(path, format!("{name} {id:?} is no longer in the file"));
 
@@ -311,6 +354,36 @@ fn set_script_fields(table: &mut dyn TableLike, script: &ScriptConfig, old: Opti
     }
     if old.is_none_or(|old| old.hotkey != script.hotkey) {
         set_optional(table, "hotkey", script.hotkey.as_deref());
+    }
+}
+
+/// Write the city's fields, skipping values equal to `old` as
+/// [`set_snippet_fields`] does.
+fn set_weather_fields(
+    table: &mut dyn TableLike,
+    weather: &WeatherConfig,
+    old: Option<&WeatherConfig>,
+) {
+    if old.is_none_or(|old| old.city != weather.city) {
+        set_value(table, "city", Value::from(weather.city.as_str()));
+    }
+    if old.is_none_or(|old| old.region != weather.region) {
+        let region = Some(weather.region.as_str()).filter(|r| !r.is_empty());
+        set_optional(table, "region", region);
+    }
+    if old.is_none_or(|old| old.latitude != weather.latitude) {
+        set_value(table, "latitude", Value::from(weather.latitude));
+    }
+    if old.is_none_or(|old| old.longitude != weather.longitude) {
+        set_value(table, "longitude", Value::from(weather.longitude));
+    }
+    if old.is_none_or(|old| old.unit != weather.unit) {
+        let unit = match weather.unit {
+            TemperatureUnit::System => None,
+            TemperatureUnit::Fahrenheit => Some("fahrenheit"),
+            TemperatureUnit::Celsius => Some("celsius"),
+        };
+        set_optional(table, "unit", unit);
     }
 }
 

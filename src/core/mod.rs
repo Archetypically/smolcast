@@ -27,4 +27,5 @@ pub mod setup;
 pub mod snippet;
 pub mod update;
 pub mod usage;
+pub mod weather;
 pub mod web;

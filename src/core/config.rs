@@ -46,6 +46,9 @@ pub const MAX_SNIPPET_NAME_CHARS: usize = 128;
 pub const MAX_SNIPPET_TEXT_BYTES: usize = 64 * 1024;
 pub const MAX_SNIPPET_KEYWORD_CHARS: usize = 32;
 
+/// §17 weather validation limit, for the city and for its region.
+pub const MAX_CITY_CHARS: usize = 128;
+
 /// §10.7 quicklink validation limits.
 pub const MAX_QUICKLINK_NAME_CHARS: usize = 128;
 pub const MAX_QUICKLINK_URL_CHARS: usize = 2048;
@@ -101,6 +104,10 @@ pub struct ConfigFile {
     pub snippets: BTreeMap<String, SnippetConfig>,
     #[serde(default)]
     pub quicklinks: BTreeMap<String, QuicklinkConfig>,
+    /// The city whose weather to show. Absent, weather is off and makes no
+    /// request (§17).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weather: Option<WeatherConfig>,
 }
 
 impl Default for ConfigFile {
@@ -111,6 +118,7 @@ impl Default for ConfigFile {
             scripts: BTreeMap::new(),
             snippets: BTreeMap::new(),
             quicklinks: BTreeMap::new(),
+            weather: None,
         }
     }
 }
@@ -176,7 +184,8 @@ pub struct Settings {
     #[serde(default = "default_web_search_url")]
     pub web_search_url: String,
     /// Ask GitHub once a day whether a newer release exists (§13). The one
-    /// network request smolcast makes on its own. Optional; on.
+    /// network request smolcast makes on its own until a `[weather]` city is
+    /// added (§17). Optional; on.
     #[serde(default = "default_true")]
     pub check_for_updates: bool,
 }
@@ -373,6 +382,32 @@ pub struct QuicklinkConfig {
     pub url: String,
 }
 
+/// The city whose weather to show (§17). The Weather view fills it in from
+/// its city search; the coordinates are what the forecast is asked for.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct WeatherConfig {
+    pub city: String,
+    /// "Massachusetts, United States". Shown only.
+    #[serde(default)]
+    pub region: String,
+    pub latitude: f64,
+    pub longitude: f64,
+    #[serde(default)]
+    pub unit: TemperatureUnit,
+}
+
+/// °F or °C; wind follows, in mph or km/h.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TemperatureUnit {
+    /// What Windows' region settings use.
+    #[default]
+    System,
+    Fahrenheit,
+    Celsius,
+}
+
 /// Read and validate a config file (§10.2).
 ///
 /// An absent path yields `ConfigFile::default()` and never creates the file.
@@ -441,6 +476,9 @@ impl ConfigFile {
             if let Some(what) = link.problem() {
                 return Err(validation(path, format!("quicklink {id:?}: {what}")));
             }
+        }
+        if let Some(what) = self.weather.as_ref().and_then(WeatherConfig::problem) {
+            return Err(validation(path, format!("weather: {what}")));
         }
         Ok(())
     }
@@ -621,6 +659,33 @@ impl QuicklinkConfig {
             .any(char::is_control)
         {
             return Some("field contains a control character".into());
+        }
+        None
+    }
+}
+
+impl WeatherConfig {
+    /// The first rule this city breaks.
+    fn problem(&self) -> Option<String> {
+        if self.city.trim().is_empty() {
+            return Some("city must be nonempty".into());
+        }
+        for (name, text) in [("city", &self.city), ("region", &self.region)] {
+            if text.chars().count() > MAX_CITY_CHARS {
+                return Some(format!(
+                    "{name} exceeds {MAX_CITY_CHARS} Unicode scalar values"
+                ));
+            }
+            if text.chars().any(char::is_control) {
+                return Some(format!("{name} contains a control character"));
+            }
+        }
+        // NaN and infinity are valid TOML and lie in neither range.
+        if !(-90.0..=90.0).contains(&self.latitude) {
+            return Some("latitude must be within -90..=90".into());
+        }
+        if !(-180.0..=180.0).contains(&self.longitude) {
+            return Some("longitude must be within -180..=180".into());
         }
         None
     }

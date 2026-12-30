@@ -542,6 +542,19 @@ pub fn inset<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R
         .inner
 }
 
+/// `text` laid out on one line, cut with "…" past `width`.
+pub fn one_line(
+    ui: &egui::Ui,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    width: f32,
+) -> std::sync::Arc<egui::Galley> {
+    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(1.0));
+    ui.ctx().fonts_mut(|f| f.layout_job(job))
+}
+
 /// A small gray section heading ("Suggestions", "General").
 pub fn section_label(ui: &mut egui::Ui, text: &str) {
     ui.label(RichText::new(text).small().weak());

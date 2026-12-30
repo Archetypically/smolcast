@@ -47,7 +47,7 @@ Each release lists a `.sha256` file. In PowerShell, `Get-FileHash smolcast-*.exe
 
 ## Privacy
 
-The signed program sends nothing about you. The only request it makes on its own is a daily update check, with an off switch. [Read the privacy policy](https://smolcast.evanlee.engineer/privacy) for everything it keeps and sends.
+The signed program sends nothing about you. The only request it makes on its own is a daily update check, with an off switch. Weather is off until you add a city. [Read the privacy policy](https://smolcast.evanlee.engineer/privacy) for everything it keeps and sends.
 
 ## Credits, changes and contact
 

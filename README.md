@@ -27,6 +27,7 @@ smolcast is a Windows take on [Tinycast](https://github.com/abue-ammar/tinycast)
 - **Emoji & symbols**: searchable grid of every Unicode 17.0 emoji, in color, plus arrows, math, currency and punctuation symbols, pasted exactly.
 - **Scripts**: track a script file on disk, then run it from the search or its own hotkey, with saved arguments or ones you type for that run.
 - **Snippets**: save text you paste often, find it by name or keyword, and edit it right in the palette.
+- **Weather**: add a city and see the current weather at the top of the list, with the next hours and 5 days one Enter away. Forecasts come from Open-Meteo. It is off, and asks for nothing, until you add a city.
 - **Feels native**: a calm look of its own in Raycast's shape, Mica backdrop, rounded corners, light and dark modes with five color themes (Default, Claude, Slate, Sage, Mono), opens on the monitor under your cursor.
 - **Lively, never slow**: the palette settles in, views slide, the selection glides, and nothing waits on an animation. Reduced motion follows Windows' Animation effects setting or your choice.
 - **Forgiving**: dismiss by accident and the palette comes back as you left it for 30 seconds.
@@ -48,7 +49,7 @@ Releases are not code-signed yet, so Windows SmartScreen may warn about the firs
 
 1. Press **Ctrl+Alt+Space** (change it in settings).
 2. Type to search; **Up/Down** to choose; **Enter** to open, paste, or run.
-3. Type `clipboard`, `emoji`, `symbols`, `snippets`, `files` or `settings` to open those views; **Esc** or **Backspace** on an empty search goes back.
+3. Type `clipboard`, `emoji`, `symbols`, `snippets`, `files`, `weather` or `settings` to open those views; **Esc** or **Backspace** on an empty search goes back.
 4. Right-click any entry to add it to your favorites or hide it.
 
 The footer always shows what Enter will do. The tray icon has Open, Refresh and Quit. **About smolcast** shows the version and credits, **Check for Updates** asks for a new release right away, and **Report a Bug** opens a GitHub issue filled in with your version and Windows build (and, if you tick it, the last crash report).
@@ -79,7 +80,7 @@ Open **smolcast settings** from the palette, or edit `%APPDATA%\smolcast\config.
 | `clipboard_max_entries` | `100` | History length |
 | `clipboard_max_item_bytes` / `clipboard_max_total_bytes` | 8 MiB / 64 MiB | Size limits |
 
-Scripts, snippets and quicklinks live in the same file:
+Scripts, snippets, quicklinks and the weather city live in the same file:
 
 ```toml
 [scripts.deploy]
@@ -100,13 +101,20 @@ url = "https://github.com/search?q={query}"   # type "gh rust egui"
 [quicklinks.downloads]
 name = "Downloads"
 url = 'C:\Users\me\Downloads'
+
+[weather]                      # the Weather view fills this in
+city = "Boston"
+region = "Massachusetts, United States"
+latitude = 42.35843
+longitude = -71.05977
+unit = "system"                # or "celsius", "fahrenheit"
 ```
 
 You rarely need to write `[scripts]` by hand: **Track Script File** picks a `.ps1`, `.cmd`, `.bat`, `.py`, `.pyw`, `.js`, `.mjs` or `.exe`, with optional arguments and a hotkey. smolcast runs it with the program for its type (Windows PowerShell for `.ps1`, under the RemoteSigned policy, so a downloaded script needs **Unblock-File** first; Python, Node.js; batch files and programs run themselves) in the file's folder. **Manage Scripts** lists them: **Enter** runs, **Tab** runs with extra arguments you type (quote one that has spaces), **Ctrl+E** edits and **Shift+Delete** untracks; untracking removes the entry and never touches the file. A hand-written entry with `interpreter`, `args` and `cwd` instead of `path` runs that command. Nothing from your search is passed to a script; only arguments you type into **Run with Arguments** are, each as its own argument, never through a shell. A quicklink's id is its keyword: type it, a space, then your query, and `{query}` in its URL is replaced (URL-encoded, or as typed for a folder path). Choose a quicklink without a query, or press Tab on it, to fill in its keyword.
 
 ## Privacy
 
-Your data stays on your computer. The only request smolcast makes on its own is a daily check of this project's GitHub releases (turn it off with `check_for_updates`); it sends nothing about you beyond smolcast's version in its user agent. Web searches and quicklinks open in your browser only when you choose them, and file search uses the Windows Search index on your PC. Clipboard contents never go into logs, and smolcast's own clipboard history is encrypted for your Windows account. It honors apps that mark clipboard data as excluded from history, but it cannot detect every password.
+Your data stays on your computer. The only request smolcast makes on its own is a daily check of this project's GitHub releases (turn it off with `check_for_updates`); it sends nothing about you beyond smolcast's version in its user agent. Weather is off until you add a city. Searching for one sends what you typed to [Open-Meteo](https://open-meteo.com/), and once it is added, opening the palette asks for its forecast by coordinates when the last one is 15 minutes old. Remove the city to stop. Web searches and quicklinks open in your browser only when you choose them, and file search uses the Windows Search index on your PC. Clipboard contents never go into logs, and smolcast's own clipboard history is encrypted for your Windows account. It honors apps that mark clipboard data as excluded from history, but it cannot detect every password.
 
 ## Building from source
 
@@ -124,7 +132,7 @@ It also cross-compiles from Linux or WSL (`task up` there installs MinGW). See [
 Issues and pull requests are welcome. Start with [docs/activeContext.md](docs/activeContext.md) for the current state and [docs/systemPatterns.md](docs/systemPatterns.md) for the architecture. Design choices and their reasons are in [docs/decisions/](docs/decisions/), and the visual rules are in [docs/DESIGN.md](docs/DESIGN.md).
 
 > [!IMPORTANT]
-> smolcast stays small on purpose. Features that need an extension system, a browser engine, a background service, or the network (beyond the update check) are out of scope ([docs/projectbrief.md](docs/projectbrief.md)).
+> smolcast stays small on purpose. Features that need an extension system, a browser engine, a background service, or the network (beyond the update check and weather for a city you add) are out of scope ([docs/projectbrief.md](docs/projectbrief.md)).
 
 ## License
 

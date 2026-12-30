@@ -25,7 +25,8 @@ those natively, in one small executable that is idle when hidden.
   typing works from the first frame. Reduced motion keeps only fades.
 - **Private.** Clipboard contents, file searches and script text never leave
   the device or enter logs. The only request smolcast makes on its own is the
-  daily update check, which can be turned off.
+  daily update check, which can be turned off. Weather is off until the user
+  adds a city.
 
 ## What each feature does for the user
 
@@ -42,13 +43,14 @@ those natively, in one small executable that is idle when hidden.
 | Emoji & Symbols | Searchable grid with color glyphs, plus text symbols (arrows, math, currency, punctuation); pastes the exact sequence. |
 | Scripts | Quick access to script files on disk. "Track Script File" picks a file (with optional saved arguments and a hotkey); its type picks the program. "Manage Scripts" runs (Enter), runs with extra typed arguments (Tab), edits and untracks them; tracked scripts also appear in the root search. Stored in `config.toml`, comments preserved; untracking never touches the file. |
 | Snippets | Saved text searched by name or keyword and pasted; created and edited in the palette. |
+| Weather | "Weather" asks for a city the first time (Enter searches, Enter again adds it), then shows now, the next 8 hours and 5 days. Left and Right move through the hours; Ctrl+U switches °F and °C; Enter changes the city; Shift+Delete removes it, which turns weather off. While a city is set, a card with the current weather leads the empty root list; Up reaches it from the first entry. |
 | Settings | "smolcast settings" edits hotkey, startup, update checks, window and text size, reduced motion, keep-state time, web search engine, and clipboard options, preserving hand-written comments in `config.toml`. |
 | About | "About smolcast" (also found as "Credits") shows the version, the author, and what smolcast is built with. |
 
 ## Where user data lives
 
 - `%APPDATA%\smolcast\config.toml`: settings, scripts, snippets, quicklinks
-  (hand-editable; the form preserves comments).
+  and the weather city (hand-editable; the form preserves comments).
 - `%APPDATA%\smolcast\favorites.json`: pinned entries.
 - `%APPDATA%\smolcast\hidden.json`: entries hidden from the list.
 - `%LOCALAPPDATA%\smolcast\usage.json`: launch counts (a cache).
@@ -56,3 +58,5 @@ those natively, in one small executable that is idle when hidden.
   DPAPI-encrypted per user, when persistence is on.
 - `%LOCALAPPDATA%\smolcast\update.json`: when updates were last checked, and
   a skipped version.
+- `%LOCALAPPDATA%\smolcast\weather.json`: the last forecast, while a city is
+  set.

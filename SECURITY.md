@@ -34,8 +34,9 @@ boundary you would not expect, for example:
   repository.
 
 The only request smolcast makes on its own is the daily update check (and
-the download when you accept an update). Web searches and quicklinks open in
-your browser.
+the download when you accept an update). With a weather city added, opening
+the palette also asks Open-Meteo for its forecast. Web searches and quicklinks
+open in your browser.
 
 Reports about behavior that needs you to already be running attacker code as
 your own user are generally out of scope.
