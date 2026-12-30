@@ -2,7 +2,7 @@
 
 Your stuff stays on your PC. The app makes one request a day, an update check you can switch off. It asks for weather only if you add a city. This site uses Google Analytics to count visits.
 
-Updated 29 Dec 2026.
+Updated 30 Dec 2026.
 
 - **0** Accounts, trackers, telemetry or crash reports sent
 - **1** Request a day: the update check, with an off switch. Weather is off until you add a city
@@ -58,6 +58,14 @@ Encrypted, on your PC
 - Otherwise it keeps its own: 100 items by default, encrypted so only your Windows account can read them. `clipboard_persist = false` keeps it in memory; `clipboard_capture = false` keeps nothing; `clipboard_max_age_days` forgets items after that many days.
 - Skips anything an app marks as private, the flag password managers can set on what they copy. It can’t spot an unmarked password.
 
+### Snippet expansion
+
+Off by default, in memory only
+
+When you turn on **Expand snippet keywords as you type**, smolcast reads up to 64 characters before the caret in supported apps through Windows UI Automation (never a keyboard hook) to spot a snippet’s keyword. It skips password fields, password managers, terminals, smolcast itself and any app you disable. That text stays in memory only while matching and never reaches a file, the crash log or the network.
+
+Off switch: **Expand snippet keywords as you type** in settings, or `snippet_expansion = false`. Turning it off stops watching at once.
+
 ## Google Analytics on this website only
 
 ### Google Analytics
@@ -70,7 +78,7 @@ Cloudflare Pages serves the site, so Cloudflare handles each request, including 
 
 ## Changes and contact
 
-Last updated 29 December 2026. Every earlier version is in [the project’s history](https://github.com/Archetypically/smolcast/commits/main/website/public/privacy.html), and since smolcast is open source, you can check all of this against [its code](https://github.com/Archetypically/smolcast).
+Last updated 30 December 2026. Every earlier version is in [the project’s history](https://github.com/Archetypically/smolcast/commits/main/website/public/privacy.html), and since smolcast is open source, you can check all of this against [its code](https://github.com/Archetypically/smolcast).
 
 Questions? Open an issue on [GitHub](https://github.com/Archetypically/smolcast/issues) or reach Evan Lee through [evanlee.engineer](https://evanlee.engineer).
 

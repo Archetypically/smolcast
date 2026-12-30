@@ -42,7 +42,7 @@ Bold marks where smolcast comes out ahead, and only where the other side publish
 | Default hotkey | `Ctrl`+`Alt`+`Space` | Configurable |
 | **Features** |  |  |
 | Clipboard history | Built in (Text and images. Encrypted on disk) | Built in |
-| Snippets | Built in (Find by name or keyword. No auto-expand) | Built in (Expands by keyword) |
+| Snippets | Built in (Palette search + opt-in auto-expand) | Built in (Expands by keyword) |
 | Emoji picker | Built in (Every emoji, in color) | Built in |
 | File search | Built in (Through Windows Search) | Built in |
 | Calculator | Built in (Units too. Enter pastes) | Built in |
@@ -79,7 +79,7 @@ On a Mac too? Tinycast is the free, open-source take on Raycast, and Alfred is t
 ## Coming from Raycast
 
 - Quicklinks`[quicklinks.gh]` in `config.toml`, same `{query}` idea
-- Snippets`[snippets.sig]` with a keyword. Found in the palette, not expanded as you type
+- Snippets`[snippets.sig]` with a keyword; found in the palette or expanded as you type (opt-in)
 - Script commands*Track Script File*: any `.ps1`, `.cmd`, `.py` or program, with its own hotkey
 - CalculatorSame idea, but Enter pastes the answer instead of copying it
 

@@ -25,6 +25,7 @@ pub mod request_cache;
 pub mod script_file;
 pub mod setup;
 pub mod snippet;
+pub mod snippet_expand;
 pub mod update;
 pub mod usage;
 pub mod weather;

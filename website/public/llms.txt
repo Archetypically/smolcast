@@ -17,7 +17,7 @@ Every page listed here is also published as markdown at its URL plus `.md` (the 
 - Clipboard history: text and images, searchable, pasted back into the previous app. Uses Windows clipboard history when it is on, or smolcast's own, encrypted on disk.
 - Emoji & symbols: every Unicode 17.0 emoji, in color, plus arrows, math, currency and punctuation symbols, pasted exactly.
 - Scripts: named commands from the config, run from the palette or their own hotkey.
-- Snippets: saved text found by name or keyword and edited in the palette.
+- Snippets: saved text found by name or keyword, edited in the palette, and optionally expanded as you type in supported apps through Windows UI Automation (off by default).
 - Weather: the current weather, the next hours and 5 days for a city you add, from Open-Meteo. Off until you add one.
 - Also: keeps a dismissed search for 30 seconds, self-updates from GitHub releases when you agree, offers to recycle broken Start Menu shortcuts, follows light and dark mode and Windows' Animation effects setting.
 
@@ -41,7 +41,7 @@ Data stays on the computer. The only request smolcast makes on its own is a dail
 
 ## Questions
 
-The home page's [questions and answers](https://smolcast.evanlee.engineer/#faq) cover: price (free, MIT, no paid tier), whether it is a Raycast alternative (for the everyday features; no extensions, AI or window management), supported systems (Windows 11 x64; no native Arm build), data collection (none; the update check and, once you add a city, weather are its only requests), plugins (none; scripts and quicklinks instead), Win+V clipboard history (used when on), snippet expansion as you type (not yet), the SmartScreen warning (releases are not signed yet), changing the hotkey, and uninstalling (Settings > Apps > Installed apps for an installed copy, or quit and delete the folder and data in %APPDATA% and %LOCALAPPDATA% for a portable copy).
+The home page's [questions and answers](https://smolcast.evanlee.engineer/#faq) cover: price (free, MIT, no paid tier), whether it is a Raycast alternative (for the everyday features; no extensions, AI or window management), supported systems (Windows 11 x64; no native Arm build), data collection (none; the update check and, once you add a city, weather are its only requests), plugins (none; scripts and quicklinks instead), Win+V clipboard history (used when on), snippet expansion as you type (opt-in via Windows UI Automation, off by default), the SmartScreen warning (releases are not signed yet), changing the hotkey, and uninstalling (Settings > Apps > Installed apps for an installed copy, or quit and delete the folder and data in %APPDATA% and %LOCALAPPDATA% for a portable copy).
 
 ## Alternatives
 

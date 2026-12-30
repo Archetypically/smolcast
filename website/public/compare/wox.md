@@ -42,7 +42,7 @@ Bold marks where smolcast comes out ahead, and only where the other side publish
 | Default hotkey | `Ctrl`+`Alt`+`Space` | Not published |
 | **Features** |  |  |
 | Clipboard history | Built in (Text and images. Encrypted on disk) | Built in |
-| Snippets | Built in (Find by name or keyword. No auto-expand) | Not listed |
+| Snippets | Built in (Palette search + opt-in auto-expand) | Not listed |
 | Emoji picker | Built in (Every emoji, in color) | Built in |
 | File search | Built in (Through Windows Search) | Built in |
 | Calculator | Built in (Units too. Enter pastes) | Built in (Plus a converter) |

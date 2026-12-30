@@ -201,7 +201,7 @@ It reads Windows clipboard history when that is on, and keeps its own, encrypted
 
 ### Do snippets expand as I type?
 
-Not yet. You find a snippet by its name or keyword in the palette, and Enter pastes it. Expanding as you type needs a keyboard hook, so it is left for later.
+Yes, if you turn it on in settings (it is off by default). smolcast reads the text before the caret in supported apps through Windows UI Automation — no keyboard hook — and skips password fields, password managers and terminals. Search Snippets in the palette still works everywhere.
 
 ### Why does SmartScreen warn about the download?
 

@@ -33,6 +33,7 @@ egui = { version = "=0.37.0", default-features = false, features = ["default_fon
 global-hotkey = "=0.11.0"
 raw-window-handle = "=0.6.2"
 tray-icon = "=0.29.0"
+windows-core = "=0.101.0"
 windows = { version = "=0.101.0", features = [
     "ApplicationModel",
     "ApplicationModel_Activation",
@@ -60,6 +61,7 @@ windows = { version = "=0.101.0", features = [
     "Win32_System_DataExchange",
     "Win32_System_LibraryLoader",
     "Win32_System_Memory",
+    "Win32_System_Ole",
     "Win32_System_Power",
     "Win32_System_ProcessStatus",
     "Win32_System_Registry",

@@ -21,7 +21,8 @@ Shipped or in verification:
 - **Scripts**: named commands from config, run from the palette or a
   per-script hotkey.
 - **Snippets**: saved text searched and pasted from the palette, edited in
-  place.
+  place, with opt-in as-you-type keyword expansion in supported apps through
+  Windows UI Automation (off by default, decision 048).
 - **Calculator and unit conversions**: arithmetic and offline unit conversion
   inline in the root search.
 - **Web search fallback**: after any search's results, search the web with a
@@ -38,9 +39,6 @@ Shipped or in verification:
   over the empty root list. Off until then (decision 046).
 - **Polish**: tray icon, start at login, Raycast-style look, Mica, palette and
   text size settings.
-
-Later, each needing its own approval: as-you-type snippet expansion (a
-keyboard hook).
 
 ## Non-goals
 
@@ -82,6 +80,7 @@ Rust + egui (eframe, Glow) + windows-rs, as one executable.
 
 ## Success criteria
 
-- Summon to visible palette in about 100 ms; zero CPU while hidden.
+- Summon to visible palette in about 100 ms; zero CPU while hidden (and while
+  nobody is typing when as-you-type snippet expansion is on).
 - Release exe small (single-digit MB) and importing only Windows system DLLs.
 - Nothing the user copies, types into scripts, or pastes leaves the device.

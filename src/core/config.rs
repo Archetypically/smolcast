@@ -194,6 +194,14 @@ pub struct Settings {
     /// added (§17). Optional; on.
     #[serde(default = "default_true")]
     pub check_for_updates: bool,
+    /// Expand snippet keywords as you type in supported apps through Windows
+    /// UI Automation (§10.6, decision 048). Optional; off.
+    #[serde(default)]
+    pub snippet_expansion: bool,
+    /// Executable names (or full paths) where as-you-type snippet expansion
+    /// is disabled (§10.6). Optional; empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub snippet_expansion_disabled_apps: Vec<String>,
 }
 
 fn default_web_search_url() -> String {
@@ -345,6 +353,8 @@ impl Default for Settings {
             search_engine: SearchEngine::Google,
             web_search_url: default_web_search_url(),
             check_for_updates: true,
+            snippet_expansion: false,
+            snippet_expansion_disabled_apps: Vec::new(),
         }
     }
 }
@@ -524,37 +534,12 @@ impl Settings {
             self.clipboard_max_age_days,
             0..=MAX_CLIPBOARD_AGE_DAYS,
         )?;
-        if self.clipboard_ignored_apps.len() > MAX_CLIPBOARD_IGNORED_APPS {
-            return Err(validation(
-                path,
-                format!(
-                    "clipboard_ignored_apps has {} entries (max {MAX_CLIPBOARD_IGNORED_APPS})",
-                    self.clipboard_ignored_apps.len()
-                ),
-            ));
-        }
-        for app in &self.clipboard_ignored_apps {
-            if app.trim().is_empty() {
-                return Err(validation(
-                    path,
-                    "clipboard_ignored_apps entries must be nonempty".into(),
-                ));
-            }
-            if contains_nul(app) {
-                return Err(validation(
-                    path,
-                    "clipboard_ignored_apps entries must not contain NUL".into(),
-                ));
-            }
-            if app.chars().count() > MAX_CLIPBOARD_IGNORED_APP_CHARS {
-                return Err(validation(
-                    path,
-                    format!(
-                        "clipboard_ignored_apps entry exceeds {MAX_CLIPBOARD_IGNORED_APP_CHARS} characters"
-                    ),
-                ));
-            }
-        }
+        validate_app_list(path, "clipboard_ignored_apps", &self.clipboard_ignored_apps)?;
+        validate_app_list(
+            path,
+            "snippet_expansion_disabled_apps",
+            &self.snippet_expansion_disabled_apps,
+        )?;
         check_range(
             path,
             "keep_state_secs",
@@ -566,6 +551,39 @@ impl Settings {
         }
         Ok(())
     }
+}
+
+fn validate_app_list(path: &Path, field: &str, apps: &[String]) -> Result<(), ConfigError> {
+    if apps.len() > MAX_CLIPBOARD_IGNORED_APPS {
+        return Err(validation(
+            path,
+            format!(
+                "{field} has {} entries (max {MAX_CLIPBOARD_IGNORED_APPS})",
+                apps.len()
+            ),
+        ));
+    }
+    for app in apps {
+        if app.trim().is_empty() {
+            return Err(validation(
+                path,
+                format!("{field} entries must be nonempty"),
+            ));
+        }
+        if contains_nul(app) {
+            return Err(validation(
+                path,
+                format!("{field} entries must not contain NUL"),
+            ));
+        }
+        if app.chars().count() > MAX_CLIPBOARD_IGNORED_APP_CHARS {
+            return Err(validation(
+                path,
+                format!("{field} entry exceeds {MAX_CLIPBOARD_IGNORED_APP_CHARS} characters"),
+            ));
+        }
+    }
+    Ok(())
 }
 
 impl ScriptConfig {

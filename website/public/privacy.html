@@ -76,7 +76,7 @@
             "name": "smolcast privacy",
             "description": "What the smolcast app keeps on your PC, the requests it makes and when, and what its website records.",
             "datePublished": "2026-10-23",
-            "dateModified": "2026-12-29",
+            "dateModified": "2026-12-30",
             "isPartOf": { "@id": "https://smolcast.evanlee.engineer/#website" },
             "about": { "@id": "https://smolcast.evanlee.engineer/#app" },
             "author": { "@id": "https://smolcast.evanlee.engineer/#author" }
@@ -131,7 +131,7 @@
           weather only if you add a city. This site uses Google Analytics to count visits.
         </p>
         <p class="stamp">
-          <span class="tag">Updated <time datetime="2026-12-29">29 Dec 2026</time></span>
+          <span class="tag">Updated <time datetime="2026-12-30">30 Dec 2026</time></span>
         </p>
       </header>
 
@@ -250,6 +250,21 @@
               </li>
             </ul>
           </article>
+          <article class="card">
+            <h3>Snippet expansion</h3>
+            <p class="by"><span class="status part">Off by default, in memory only</span></p>
+            <p>
+              When you turn on <strong>Expand snippet keywords as you type</strong>, smolcast reads up to 64 characters
+              before the caret in supported apps through Windows UI Automation (never a keyboard hook) to spot a
+              snippet’s keyword. It skips password fields, password managers, terminals, smolcast itself and any app you
+              disable. That text stays in memory only while matching and never reaches a file, the crash log or the
+              network.
+            </p>
+            <p>
+              Off switch: <strong>Expand snippet keywords as you type</strong> in settings, or
+              <code>snippet_expansion = false</code>. Turning it off stops watching at once.
+            </p>
+          </article>
         </div>
       </section>
 
@@ -280,7 +295,7 @@
       <footer class="footnotes" id="changes" aria-labelledby="changes-title">
         <h2 id="changes-title">Changes and contact</h2>
         <p>
-          Last updated <time datetime="2026-12-29">29 December 2026</time>. Every earlier version is in
+          Last updated <time datetime="2026-12-30">30 December 2026</time>. Every earlier version is in
           <a href="https://github.com/Archetypically/smolcast/commits/main/website/public/privacy.html"
             >the project’s history</a
           >, and since smolcast is open source, you can check all of this against

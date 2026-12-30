@@ -21,6 +21,7 @@ use crate::app::notice::{Notice, Severity, op};
 use crate::app::{motion, theme};
 use crate::core::config::{self, ConfigFile, PaletteSize};
 use crate::core::config_edit::{self, ConfigEdit};
+use crate::core::snippet_expand::TriggerTable;
 use crate::win::clipboard::ClipboardThread;
 use crate::win::emoji_render::EmojiRenderer;
 use crate::win::file_search::FileSearchWorker;
@@ -29,6 +30,7 @@ use crate::win::paste;
 use crate::win::persistence::{self, ClipboardStoreCommand, StatePaths, StateWriter};
 use crate::win::placement::PaletteWindow;
 use crate::win::shell::{self, IconTarget, IconWorker};
+use crate::win::snippet_expand::SnippetExpander;
 use crate::win::tray::{self, TrayHandle};
 use crate::win::update::{self, UpdateWorker};
 use crate::win::{appearance, autostart, file_dialog, join_by, package, weather};
@@ -65,6 +67,11 @@ pub struct EframeApp {
     updates: Option<UpdateWorker>,
     /// The `check_for_updates` setting the update worker was last given.
     update_automatic: bool,
+    /// As-you-type snippet expansion worker (§10.6, decision 048); running only
+    /// while `snippet_expansion` is on and at least one keyword is expandable.
+    snippet_expander: Option<SnippetExpander>,
+    /// Last `(enabled, disabled_apps, triggers)` reconciled with `snippet_expander`.
+    snippet_expansion_state: (bool, Vec<String>, TriggerTable),
     scan_job: Option<JoinHandle<()>>,
     /// Set during shutdown so a running scan stops between items (§1.5 step 5).
     scan_cancel: Arc<AtomicBool>,
@@ -257,7 +264,7 @@ impl EframeApp {
             }
         };
 
-        Self {
+        let mut app = Self {
             model,
             hotkeys,
             tray,
@@ -270,6 +277,8 @@ impl EframeApp {
             file_search,
             updates,
             update_automatic,
+            snippet_expander: None,
+            snippet_expansion_state: (false, Vec::new(), TriggerTable::default()),
             scan_job: None,
             scan_cancel: Arc::new(AtomicBool::new(false)),
             launch_jobs: Vec::new(),
@@ -294,7 +303,9 @@ impl EframeApp {
             applied_font: font,
             system_look: SystemLook::read(),
             was_visible: false,
-        }
+        };
+        app.sync_snippet_expander();
+        app
     }
 
     /// Follow the `palette_size`, `text_size`, `font`, `reduce_motion`,
@@ -650,6 +661,7 @@ impl EframeApp {
         if !changed && !conflicting {
             self.model.accept_config(cfg);
             self.refresh_script_hotkeys();
+            self.sync_snippet_expander();
             sync_autostart(&mut self.model, start_at_login);
             return;
         }
@@ -657,6 +669,7 @@ impl EframeApp {
             Some(Ok(_)) => {
                 self.model.accept_config(cfg);
                 self.refresh_script_hotkeys();
+                self.sync_snippet_expander();
                 sync_autostart(&mut self.model, start_at_login);
             }
             Some(Err(e)) => self
@@ -672,6 +685,44 @@ impl EframeApp {
     fn refresh_script_hotkeys(&mut self) {
         if let Some(h) = &mut self.hotkeys {
             apply_script_hotkeys(h, &mut self.model);
+        }
+    }
+
+    /// Start, update, or stop the as-you-type snippet expander so it runs only
+    /// when `snippet_expansion` is on and at least one snippet has an
+    /// expandable keyword (§10.6, decision 048).
+    fn sync_snippet_expander(&mut self) {
+        let cfg = self.model.config();
+        let enabled = cfg.settings.snippet_expansion;
+        let disabled = cfg.settings.snippet_expansion_disabled_apps.clone();
+        let triggers = if enabled {
+            TriggerTable::from_config(&cfg.snippets)
+        } else {
+            TriggerTable::default()
+        };
+        let desired = (enabled, disabled, triggers);
+        if desired == self.snippet_expansion_state {
+            return;
+        }
+        self.snippet_expansion_state = desired;
+        let (enabled, ref disabled, ref triggers) = self.snippet_expansion_state;
+        if !enabled || triggers.is_empty() {
+            if let Some(expander) = self.snippet_expander.take() {
+                expander.shutdown(Instant::now() + QUIT_GRACE);
+            }
+            return;
+        }
+        if let Some(expander) = &self.snippet_expander {
+            expander.update(triggers.clone(), disabled.clone());
+        } else if let Some(clipboard) = &self.clipboard {
+            match SnippetExpander::start(triggers.clone(), disabled.clone(), clipboard.sender()) {
+                Ok(expander) => self.snippet_expander = Some(expander),
+                Err(e) => self.model.push_notice(Notice::new(
+                    Severity::Warning,
+                    op::SNIPPETS,
+                    format!("As-you-type snippet expansion disabled: {e}"),
+                )),
+            }
         }
     }
 
@@ -729,6 +780,12 @@ impl EframeApp {
         }
         self.hotkeys = None;
         self.tray = None;
+
+        // Stop snippet expansion before the clipboard thread so a multi-line
+        // expansion cannot block waiting on a stopped clipboard worker.
+        if let Some(expander) = self.snippet_expander.take() {
+            expander.shutdown(Instant::now() + QUIT_GRACE);
+        }
 
         // Clipboard and persistence workers flush/stop and join (§1.5 step 4).
         // Only the state writer is waited for in full: it holds unsaved

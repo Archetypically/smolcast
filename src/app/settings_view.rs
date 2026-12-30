@@ -68,10 +68,25 @@ pub struct SettingsView {
     close_ignored_apps: bool,
     /// The user clicked Browse… beside Ignored apps.
     pick_ignored_app: bool,
+    /// Search query inside the Snippets disabled apps dropdown.
+    snippet_apps_search: String,
+    /// Whether the Snippets disabled apps dropdown was open on the last frame.
+    snippet_apps_open: bool,
+    /// Escape closed the Snippets disabled apps dropdown; apply on next `ui`.
+    close_snippet_apps: bool,
+    /// Built-in supported apps formatted as picker options for Snippets.
+    supported_snippet_apps: Vec<InstalledAppOption>,
 }
 
 impl SettingsView {
     pub fn new(settings: &Settings, mica: bool) -> Self {
+        let supported_snippet_apps = crate::core::snippet_expand::SUPPORTED_APPS
+            .iter()
+            .map(|(exe, name)| InstalledAppOption {
+                name: (*name).to_owned(),
+                exe: (*exe).to_owned(),
+            })
+            .collect();
         Self {
             saved: settings.clone(),
             draft: settings.clone(),
@@ -89,6 +104,10 @@ impl SettingsView {
             ignored_apps_open: false,
             close_ignored_apps: false,
             pick_ignored_app: false,
+            snippet_apps_search: String::new(),
+            snippet_apps_open: false,
+            close_snippet_apps: false,
+            supported_snippet_apps,
         }
     }
 
@@ -105,6 +124,9 @@ impl SettingsView {
         self.ignored_apps_open = false;
         self.close_ignored_apps = false;
         self.pick_ignored_app = false;
+        self.snippet_apps_search.clear();
+        self.snippet_apps_open = false;
+        self.close_snippet_apps = false;
         !std::mem::replace(&mut self.font_list_pending, true)
     }
 
@@ -128,6 +150,10 @@ impl SettingsView {
     pub fn escape(&mut self) -> bool {
         if self.ignored_apps_open {
             self.close_ignored_apps = true;
+            return true;
+        }
+        if self.snippet_apps_open {
+            self.close_snippet_apps = true;
             return true;
         }
         let dirty = self.draft != self.saved;
@@ -524,14 +550,51 @@ impl SettingsView {
             ui.end_row();
 
             ui.label("Ignored apps");
-            ignored_apps_picker(
+            app_list_picker(
                 ui,
+                "clipboard_ignored_apps_popup",
                 &mut draft.clipboard_ignored_apps,
                 installed_apps,
+                "ignored",
+                "smolcast history only",
+                "Search installed apps…",
                 &mut self.ignored_apps_search,
                 &mut self.ignored_apps_open,
                 &mut self.close_ignored_apps,
-                &mut self.pick_ignored_app,
+                Some(&mut self.pick_ignored_app),
+            );
+            ui.end_row();
+        });
+
+        section_gap(ui);
+        theme::section_label(ui, "Snippets");
+        form(ui, "snippets", |ui| {
+            ui.label("Expansion");
+            ui.vertical(|ui| {
+                ui.checkbox(
+                    &mut draft.snippet_expansion,
+                    "Expand snippet keywords as you type",
+                );
+                hint(
+                    ui,
+                    "reads text before the caret in supported apps via UI Automation",
+                );
+            });
+            ui.end_row();
+
+            ui.label("Disabled apps");
+            app_list_picker(
+                ui,
+                "snippet_disabled_apps_popup",
+                &mut draft.snippet_expansion_disabled_apps,
+                &self.supported_snippet_apps,
+                "disabled",
+                "skip as-you-type expansion in these apps",
+                "Search supported apps…",
+                &mut self.snippet_apps_search,
+                &mut self.snippet_apps_open,
+                &mut self.close_snippet_apps,
+                None,
             );
             ui.end_row();
         });
@@ -772,20 +835,25 @@ fn mib_field(ui: &mut egui::Ui, bytes: &mut usize, min: usize, max: usize) {
     }
 }
 
-/// A searchable dropdown palette of installed apps for `clipboard_ignored_apps`,
-/// with a Browse… button for portable/arbitrary executables and removable pills
-/// for the currently ignored entries below it.
-fn ignored_apps_picker(
+/// A searchable dropdown palette of apps for `clipboard_ignored_apps` and
+/// `snippet_expansion_disabled_apps`, with an optional Browse… button and
+/// removable pills for the currently listed entries below it.
+#[allow(clippy::too_many_arguments)]
+fn app_list_picker(
     ui: &mut egui::Ui,
+    popup_salt: &str,
     ignored: &mut Vec<String>,
-    installed_apps: &[InstalledAppOption],
+    options: &[InstalledAppOption],
+    plural_verb: &str,
+    hint_text: &str,
+    search_hint: &str,
     search: &mut String,
     is_open: &mut bool,
     close_popup: &mut bool,
-    pick_app: &mut bool,
+    pick_app: Option<&mut bool>,
 ) {
     const PICKER_WIDTH: f32 = COMBO_WIDTH + 80.0;
-    let popup_id = ui.make_persistent_id("clipboard_ignored_apps_popup");
+    let popup_id = ui.make_persistent_id(popup_salt);
     if std::mem::take(close_popup) {
         egui::Popup::close_id(ui.ctx(), popup_id);
         search.clear();
@@ -794,24 +862,25 @@ fn ignored_apps_picker(
     ui.vertical(|ui| {
         let summary = match ignored.as_slice() {
             [] => "Select apps…".to_owned(),
-            [only] => app_label(only, installed_apps).to_owned(),
-            many => format!("{} apps ignored", many.len()),
+            [only] => app_label(only, options).to_owned(),
+            many => format!("{} apps {plural_verb}", many.len()),
         };
         let button = ui.horizontal(|ui| {
             let btn = ui.add_sized(
                 [COMBO_WIDTH, ui.spacing().interact_size.y],
                 egui::Button::new(summary).right_text("▾").truncate(),
             );
-            if ui
-                .button("Browse…")
-                .on_hover_text("Choose a portable or unlisted executable")
-                .clicked()
+            if let Some(pick_app) = pick_app
+                && ui
+                    .button("Browse…")
+                    .on_hover_text("Choose a portable or unlisted executable")
+                    .clicked()
             {
                 *pick_app = true;
             }
             btn
         });
-        hint(ui, "smolcast history only");
+        hint(ui, hint_text);
 
         let was_open = *is_open;
         egui::Popup::menu(&button.inner)
@@ -823,7 +892,7 @@ fn ignored_apps_picker(
                 let search_box = ui.add(
                     egui::TextEdit::singleline(search)
                         .desired_width(f32::INFINITY)
-                        .hint_text("Search installed apps…"),
+                        .hint_text(search_hint),
                 );
                 if !was_open {
                     search_box.request_focus();
@@ -831,14 +900,14 @@ fn ignored_apps_picker(
                 ui.separator();
 
                 let query = search.trim().to_owned();
-                let matches = filter_installed_apps(installed_apps, &query);
+                let matches = filter_installed_apps(options, &query);
                 egui::ScrollArea::vertical()
                     .max_height(220.0)
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
                         ui.set_min_width(ui.available_width());
                         if matches.is_empty() && query.is_empty() {
-                            ui.label(RichText::new("No installed apps found.").weak());
+                            ui.label(RichText::new("No apps found.").weak());
                         }
                         for opt in &matches {
                             let mut checked = matches_ignored_app(&opt.exe, ignored);
@@ -884,7 +953,7 @@ fn ignored_apps_picker(
                             && !query.contains('\0')
                             && !matches_ignored_app(&query, ignored)
                             && !ignored.iter().any(|e| matches_ignored_entry(e, &query))
-                            && !installed_apps
+                            && !options
                                 .iter()
                                 .any(|opt| matches_ignored_entry(&opt.exe, &query));
                         if can_add_custom {
@@ -917,7 +986,7 @@ fn ignored_apps_picker(
                 |ui| {
                     let mut remove_index = None;
                     for (i, entry) in ignored.iter().enumerate() {
-                        let label = app_label(entry, installed_apps);
+                        let label = app_label(entry, options);
                         if ui
                             .small_button(format!("{label}  ×"))
                             .on_hover_text(format!("Remove {entry}"))

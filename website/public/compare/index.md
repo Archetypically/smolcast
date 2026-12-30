@@ -67,7 +67,7 @@ Bold marks where smolcast comes out ahead of all three, and only on published fa
 | Account | None | Needed for Pro, AI and sync | None | None |
 | **Features** |  |  |  |  |
 | Clipboard history | Built in (Text and images. Encrypted on disk) | Built in | Built in (Recent entries) | Plugin |
-| Snippets | Built in (Find by name or keyword. No auto-expand) | Built in (Expands by keyword) | No (Bookmarks with {query} instead) | No |
+| Snippets | Built in (Palette search + opt-in auto-expand) | Built in (Expands by keyword) | No (Bookmarks with {query} instead) | No |
 | Emoji picker | Built in (Every emoji, in color) | Built in | No (Windows has `Win`+`.`) | No |
 | File search | Built in (Through Windows Search) | Built in | Built in | Built in (Names and contents, via Everything) |
 | Calculator | Built in (Units too. Enter pastes) | Built in | Built in (Math and functions) | Built in (Copies the result) |

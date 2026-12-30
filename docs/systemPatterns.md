@@ -1432,15 +1432,36 @@ Hand-editing config.toml still works, and both go through the same reload.
   nothing is written. The save completes only when the reload accepts the
   file, and a failure keeps the form open with the draft.
 
-Room for the expansion tier (not implemented): `keyword` is the future trigger.
-It is validated strictly now because loosening a rule later keeps old configs
-valid, while tightening one would break them. Case-insensitive uniqueness
-therefore leaves the future case rule open. Prefix overlaps (`;s` and `;sig`) are
-allowed; the expansion spec decides them together with delimiter semantics.
-Expansion would add an optional `snippet_expansion` setting (off by default),
-and possibly an optional per-snippet opt-out, both as `serde(default)` fields.
-Placeholders (`{date}`, `{clipboard}`) would need an explicit opt-in field so
-existing literal braces never change meaning.
+As-you-type expansion (Tier 2, decision 048): opt-in via
+`snippet_expansion = false` in `[settings]`, with
+`snippet_expansion_disabled_apps` (`Vec<String>`, same validation rules as
+`clipboard_ignored_apps`) to skip individual apps. When off or when no snippet
+has an expandable keyword, no watcher thread or UIA handler is created.
+
+- **Keywords**: 2–32 printable non-whitespace ASCII characters expand; case
+  matters. 1-character and non-ASCII keywords remain valid for Search Snippets
+  and show an inline note in the snippet editor.
+- **Matching (`core::snippet_expand`)**: alphanumeric-leading keywords require
+  a non-alphanumeric boundary before them (`sig` does not expand in `design`);
+  punctuation-leading keywords (`;sig`) expand anywhere. Keywords that are not a
+  prefix of another keyword expand immediately; shorter prefix keywords (`;s`
+  when `;sig` exists) wait for a trailing space, tab or ASCII punctuation that
+  does not continue a longer keyword, keeping the delimiter.
+- **Watching (`win::snippet_expand`)**: one dedicated MTA COM thread registers a
+  UIA focus handler and attaches `Text_TextChanged` / `Text_TextSelectionChanged`
+  only to the focused editable, non-password control inside a built-in list of
+  supported apps (never terminals, password managers, smolcast itself, or apps
+  in `snippet_expansion_disabled_apps`). Callbacks only post to a channel so the
+  worker sleeps at 0% CPU when idle.
+- **Guard and replacement**: `ExpansionGuard` requires incremental forward
+  typing strictly shorter than the replaced suffix and arms a post-expansion
+  cooldown + undo suppression so pastes, Backspace, Ctrl+Z, caret jumps and
+  self-injections never expand. Before swapping, focus, element identity,
+  editable/non-password state and the exact suffix are re-verified. Single-line
+  snippets type via `SendInput` (`KEYEVENTF_UNICODE`), leaving the clipboard
+  alone; multi-line snippets write CRLF text through `ClipboardThread`
+  (`SetTextSync`, keeping the self-write marker) and inject Ctrl+V. Text stays
+  literal (no placeholders).
 
 ---
 
@@ -1651,12 +1672,15 @@ delete all update config.toml while keeping hand-written comments elsewhere;
 a duplicate keyword is refused inline; Esc on a dirty draft warns once; a
 multi-line edit round-trips exactly.
 
-**Tier 2, as-you-type expansion:** only if still wanted after core release
-quality. It reuses the §10.6 table and `keyword` as the trigger. Before coding, extend this spec
-with delimiter/case semantics and a typed input-state machine. Then implement
-`WH_KEYBOARD_LL`, excluding injected input, suspending on unsupported IME
-composition, keeping the callback short, and removing the hook reliably on disable
-and quit. The hook cannot observe higher-integrity windows.
+**Tier 2, as-you-type expansion (implemented 2026-12-30, decision 048):**
+reuses the §10.6 table and `keyword` as the trigger, using Windows UI Automation
+rather than `WH_KEYBOARD_LL` (§10.6). Off by default (`snippet_expansion =
+false`); stops immediately when disabled or when no snippet has an expandable
+keyword. Windows gate: `;sig` expands in supported apps (single-line via
+`SendInput` leaving clipboard intact, multi-line via clipboard + Ctrl+V);
+nothing expands in password fields, password managers, terminals, disabled apps,
+or smolcast itself; paste, Backspace, Ctrl+Z, caret jumps and self-injection
+never expand; 0% CPU when idle.
 
 Gate: backspace, dead keys, layout switches, IME composition, focus changes, and
 injected replacement cannot recurse or corrupt unrelated typing. No partial
