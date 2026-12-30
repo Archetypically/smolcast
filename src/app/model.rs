@@ -21,6 +21,7 @@ use crate::core::file_search::FileHit;
 use crate::core::history::{Limits, Payload};
 use crate::core::motion::{self as timing, Tween};
 use crate::core::update::{Update, Version};
+use crate::core::weather::{City, Forecast};
 use crate::win::clipboard::{
     ClipboardCommand, ClipboardError, ClipboardWriteReceipt, WindowsSnapshot,
 };
@@ -33,6 +34,7 @@ use crate::win::persistence::LoadedEntry;
 use crate::win::placement::PaletteWindow;
 use crate::win::shell::{IconTarget, LaunchError, ScanOutcome};
 use crate::win::update::CheckOutcome;
+use crate::win::weather::WeatherRequest;
 
 use super::about_view::AboutView;
 use super::clipboard_view::{ClipboardView, PasteRequest};
@@ -47,6 +49,7 @@ use super::script_view::ScriptView;
 use super::settings_view::SettingsView;
 use super::snippet_view::SnippetView;
 use super::theme;
+use super::weather_view::WeatherView;
 
 /// Typed application events produced by window/background components (§1.2).
 /// This is the semantic event set; it grows as later milestones add clipboard,
@@ -133,6 +136,16 @@ pub enum AppEvent {
     UpdateInstalled(Result<PathBuf, String>),
     /// The installed font families, for the settings form (§12.7).
     FontFamilies(Vec<String>),
+    /// Open-Meteo answered a forecast request, or why it did not (§17).
+    ForecastReady {
+        generation: u64,
+        result: Result<Forecast, String>,
+    },
+    /// Open-Meteo answered a city search, or why it did not (§17).
+    CitiesFound {
+        generation: u64,
+        result: Result<Vec<City>, String>,
+    },
 }
 
 /// Work for the host's update worker (§13).
@@ -164,6 +177,8 @@ enum View {
     ReportBug,
     /// Hidden entries to unhide (§6.3).
     Hidden,
+    /// The forecast, or the search for a city (§17).
+    Weather,
 }
 
 /// What a recorded key chord is for.
@@ -276,6 +291,7 @@ pub struct AppModel {
     snippets: SnippetView,
     scripts: ScriptView,
     files: FileView,
+    weather: WeatherView,
     paste: PasteState,
     next_request_id: u64,
     /// Cancel flag of the most recent finisher; a new summon sets it.
@@ -365,6 +381,7 @@ impl AppModel {
             snippets: SnippetView::new(&config.snippets),
             scripts: ScriptView::new(&config.scripts, &config.settings.summon_hotkey),
             files: FileView::new(),
+            weather: WeatherView::new(config.weather.as_ref()),
             paste: PasteState::Idle,
             next_request_id: 0,
             paste_cancel: None,
@@ -392,11 +409,24 @@ impl AppModel {
             config,
         };
         model.set_palette_size(palette_size);
+        model.sync_weather_card();
         let settings = &model.config.settings;
         model
             .launcher
             .set_search_engine(settings.search_engine, &settings.web_search_url);
         model
+    }
+
+    /// Start with the forecast kept from the last run (§17).
+    pub fn with_forecast(mut self, forecast: Option<Forecast>) -> Self {
+        self.weather.set_cached(forecast);
+        self
+    }
+
+    /// The root list leads with the weather card while there is a city.
+    fn sync_weather_card(&mut self) {
+        let card = self.weather.is_on().then_some(Command::Weather);
+        self.launcher.set_card(card);
     }
 
     /// List row counts and the emoji grid follow the window size.
@@ -407,6 +437,7 @@ impl AppModel {
         self.scripts.set_palette_size(size);
         self.emoji.set_palette_size(size);
         self.files.set_palette_size(size);
+        self.weather.set_palette_size(size);
     }
 
     /// Drain queued events and apply viewport transitions. Called before every
@@ -537,7 +568,8 @@ impl AppModel {
     pub fn reduce_config_save_failed(&mut self, message: String) {
         self.settings.save_failed(message.clone());
         self.snippets.save_failed(message.clone());
-        self.scripts.save_failed(message);
+        self.scripts.save_failed(message.clone());
+        self.weather.save_failed(message);
     }
 
     /// Everything the host must execute, in order: the model's own effects
@@ -578,6 +610,18 @@ impl AppModel {
                 .take_icon_requests()
                 .into_iter()
                 .map(|(path, size)| Effect::FileIcon(path, size)),
+        );
+        effects.extend(
+            self.weather
+                .take_requests()
+                .into_iter()
+                .map(Effect::Weather),
+        );
+        effects.extend(self.weather.take_cache().map(Effect::SaveForecast));
+        effects.extend(
+            self.weather
+                .take_edit()
+                .map(|city| Effect::SaveConfig(ConfigEdit::Weather(city))),
         );
         effects.extend(
             self.clipboard
@@ -653,6 +697,10 @@ impl AppModel {
     pub fn file_search_unavailable(&mut self, error: &str) {
         self.files
             .set_unavailable(format!("File search is unavailable: {error}"));
+    }
+
+    pub fn weather_start_failed(&mut self, request: &WeatherRequest, error: &str) {
+        self.weather.start_failed(request, error);
     }
 
     // ---- updates (§13) -----------------------------------------------------------
@@ -826,13 +874,22 @@ impl AppModel {
             .push(Effect::Clipboard(ClipboardCommand::SetItemCap(
                 cfg.settings.clipboard_max_item_bytes,
             )));
-        // Both forms see every accepted config; at most one had a save in flight.
+        // Every form sees every accepted config; at most one had a save in flight.
         let settings_saved = self.settings.config_accepted(&cfg.settings);
         let snippet_saved = self.snippets.config_accepted(&cfg.snippets);
         let script_saved = self
             .scripts
             .config_accepted(&cfg.scripts, &cfg.settings.summon_hotkey);
-        let from_form = settings_saved || snippet_saved || script_saved;
+        let was_choosing = self.weather.is_choosing();
+        let weather_saved = self
+            .weather
+            .config_accepted(cfg.weather.as_ref(), self.visible);
+        self.sync_weather_card();
+        if self.view == View::Weather && self.weather.is_choosing() && !was_choosing {
+            // The city was removed: its forecast gives way to an empty search.
+            self.close_editor(true);
+        }
+        let from_form = settings_saved || snippet_saved || script_saved || weather_saved;
         self.config = cfg;
         self.effects.push(Effect::Clipboard(self.capture_policy()));
         // The forms report their own "Saved."
@@ -983,6 +1040,12 @@ impl AppModel {
             }
             AppEvent::UpdateChecked { manual, outcome } => self.on_update_checked(manual, outcome),
             AppEvent::FontFamilies(families) => self.settings.font_families_listed(families),
+            AppEvent::ForecastReady { generation, result } => {
+                self.weather.on_forecast(generation, result);
+            }
+            AppEvent::CitiesFound { generation, result } => {
+                self.weather.on_cities(generation, result);
+            }
             AppEvent::UpdateInstalled(result) => self.on_update_installed(result),
         }
     }
@@ -1145,6 +1208,15 @@ impl AppModel {
             View::Files => self.files.open(),
             View::ReportBug => self.report.open(),
             View::Hidden => self.launcher.open_hidden(),
+            View::Weather => self.weather.open(),
+        }
+    }
+
+    /// The back button, and Backspace on an empty search: to the root, but
+    /// from Weather's city search to the forecast it was opened from.
+    fn go_back(&mut self) {
+        if self.view != View::Weather || !self.view_escape() {
+            self.open_view(View::Root);
         }
     }
 
@@ -1193,6 +1265,9 @@ impl AppModel {
         if self.hidden_at.take().is_none_or(|at| at.elapsed() >= keep) {
             self.open_view(View::Root);
         }
+        // Asks for a forecast only when the last one is stale (§17); the
+        // palette shows what it has meanwhile.
+        self.weather.on_summon();
         ctx.send_viewport_cmd(ViewportCommand::Visible(true));
         ctx.send_viewport_cmd(ViewportCommand::Focus);
     }
@@ -1241,6 +1316,7 @@ impl AppModel {
             View::Settings | View::About | View::ReportBug => true,
             View::Snippets => self.snippets.is_editing(),
             View::Scripts => self.scripts.is_editing(),
+            View::Weather => !self.weather.is_choosing(),
             View::Root | View::Clipboard | View::Emoji | View::Files | View::Hidden => false,
         }
     }
@@ -1252,6 +1328,13 @@ impl AppModel {
             View::Snippets => self.snippets.escape(),
             View::Scripts => self.scripts.escape(),
             View::Settings => self.settings.escape(),
+            View::Weather => {
+                let back = self.weather.escape();
+                if back {
+                    self.search.clear();
+                }
+                back
+            }
             View::Root
             | View::Clipboard
             | View::Emoji
@@ -1282,6 +1365,7 @@ impl AppModel {
             View::Files => Some(Command::SearchFiles.title()),
             View::ReportBug => Some(Command::ReportBug.title()),
             View::Hidden => Some(Command::HiddenEntries.title()),
+            View::Weather => Some(Command::Weather.title()),
         };
         let paste_enabled = matches!(self.paste, PasteState::Idle);
         let run_enabled = self.launcher.launching_since().is_none();
@@ -1297,7 +1381,7 @@ impl AppModel {
                 && self.search.is_empty()
                 && ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Backspace))
             {
-                self.open_view(View::Root);
+                self.go_back();
             }
             match self.view {
                 View::Root => {
@@ -1318,6 +1402,11 @@ impl AppModel {
                 View::Files => self.files.handle_keys(ui),
                 View::ReportBug => self.report.handle_keys(ui),
                 View::Hidden => self.launcher.hidden_keys(ui, &self.search),
+                View::Weather => {
+                    if self.weather.handle_keys(ui) {
+                        self.close_editor(true);
+                    }
+                }
             }
         }
         let (nav_offset, nav_opacity) = self.navigation(ui.ctx());
@@ -1329,6 +1418,7 @@ impl AppModel {
             View::Scripts => "Search scripts…",
             View::Files => "Search file names…",
             View::Hidden => "Search hidden entries…",
+            View::Weather => "Search for a city…",
             // Forms have no search field.
             View::Settings | View::About | View::ReportBug => "",
         };
@@ -1392,7 +1482,7 @@ impl AppModel {
                 });
             });
         if back {
-            self.open_view(View::Root);
+            self.go_back();
         }
 
         // Pin the footer to the bottom of the window.
@@ -1440,6 +1530,9 @@ impl AppModel {
         if self.view == View::Root {
             // A calculation leads with its answer card, as in Raycast.
             self.launcher.refresh(&self.search);
+            if self.launcher.shows_card() && self.weather.card(ui, self.launcher.card_selected()) {
+                self.launcher.open_card();
+            }
             let section = if self.launcher.has_answer() {
                 "Calculator"
             } else if self.launcher.shows_favorites() {
@@ -1501,6 +1594,7 @@ impl AppModel {
                         }
                         Command::ReportBug => self.open_view(View::ReportBug),
                         Command::HiddenEntries => self.open_view(View::Hidden),
+                        Command::Weather => self.open_view(View::Weather),
                     }
                 }
                 theme::inset(ui, |ui| self.launcher.broken_shortcuts_ui(ui));
@@ -1572,6 +1666,11 @@ impl AppModel {
             }
             View::About => theme::inset(ui, |ui| self.about.ui(ui)),
             View::Hidden => self.launcher.hidden_ui(ui, &self.search),
+            View::Weather => {
+                if self.weather.ui(ui, &self.search) {
+                    self.close_editor(true);
+                }
+            }
             View::ReportBug => {
                 theme::inset(ui, |ui| self.report.ui(ui));
                 // The browser takes over; the next summon starts fresh.
@@ -1596,8 +1695,9 @@ impl AppModel {
             }
             View::Settings => {
                 let recording = self.recording && self.record_target == RecordTarget::Settings;
+                let city = self.config.weather.as_ref().map(|w| w.city.as_str());
                 theme::inset(ui, |ui| {
-                    self.settings.ui(ui, recording);
+                    self.settings.ui(ui, recording, city);
                     if recording && let Some(hint) = &self.capture_hint {
                         ui.label(RichText::new(hint).weak().small());
                     }
@@ -1613,6 +1713,9 @@ impl AppModel {
                 }
                 if self.settings.take_open_file() {
                     self.effects.push(Effect::OpenConfigFile);
+                }
+                if self.settings.take_open_weather() {
+                    self.open_view(View::Weather);
                 }
             }
         }
@@ -1638,6 +1741,7 @@ impl AppModel {
             View::Files => Some(("Open", &["Enter"])),
             View::ReportBug => Some(("Open Issue", &["Enter"])),
             View::Hidden => Some(("Unhide", &["Enter"])),
+            View::Weather => Some((self.weather.primary_action(), &["Enter"])),
             View::About => None,
         };
         // An action in flight replaces its key hint until it finishes.

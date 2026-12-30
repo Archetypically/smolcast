@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use egui::{Color32, Key, Modifiers, Pos2, Rect, RichText, Sense, TextureHandle, Vec2};
+use egui::{Key, Modifiers, Pos2, Rect, RichText, Sense, TextureHandle, Vec2};
 use fuzzy_matcher::FuzzyMatcher;
 use fuzzy_matcher::skim::SkimMatcherV2;
 
@@ -149,6 +149,15 @@ pub struct Launcher {
     /// The calculator's answer for the query; when present it is row 0,
     /// above the ranked apps.
     answer: Option<Answer>,
+    /// The command the card over the empty list opens, while there is one
+    /// (§17). The model draws the card; here it is row 0 of an empty query.
+    card: Option<Command>,
+    /// The query is empty, so favorites and the card show.
+    query_empty: bool,
+    /// Select the first entry once the list is ranked: a summon or a new
+    /// query. The card above it waits for Up, so Enter still does what it
+    /// did before there was a card.
+    select_first: bool,
     /// The answer the user chose; the model pastes it.
     paste_answer: Option<String>,
     /// The web search fallback's engine, and the template for a custom one.
@@ -224,6 +233,9 @@ impl Launcher {
             icons: RequestCache::new(ICON_CACHE_CAP),
             rows: MEDIUM_ROWS,
             answer: None,
+            card: None,
+            query_empty: true,
+            select_first: true,
             paste_answer: None,
             search_engine: SearchEngine::default(),
             custom_search_url: web::DEFAULT_SEARCH_URL.to_owned(),
@@ -416,6 +428,30 @@ impl Launcher {
         self.set_query.take()
     }
 
+    /// Put a card that opens `command` over the empty list, or take it away.
+    /// The selection stays on the entry it was on.
+    pub fn set_card(&mut self, command: Option<Command>) {
+        let before = self.lead_rows();
+        self.card = command;
+        self.cursor.selected = (self.cursor.selected + self.lead_rows()).saturating_sub(before);
+    }
+
+    /// Whether the card shows for the current query.
+    pub fn shows_card(&self) -> bool {
+        self.card.is_some() && self.query_empty
+    }
+
+    pub fn card_selected(&self) -> bool {
+        self.shows_card() && self.cursor.selected == 0
+    }
+
+    /// The card was clicked.
+    pub fn open_card(&mut self) {
+        self.cursor.selected = 0;
+        self.confirming = None;
+        self.commit(0);
+    }
+
     pub fn set_palette_size(&mut self, size: PaletteSize) {
         self.rows = theme::visible_rows(MEDIUM_ROWS, size);
     }
@@ -523,6 +559,7 @@ impl Launcher {
     /// Selection returns to the top on every show.
     pub fn reset_view(&mut self) {
         self.cursor.reset();
+        self.select_first = true;
         self.ranked_for = None;
         self.confirming = None;
     }
@@ -680,21 +717,21 @@ impl Launcher {
 
     // ---- favorites --------------------------------------------------------------
 
-    /// The ranked entry on list row `row`, if that row is one (not the
-    /// calculator card or a fallback).
+    /// The ranked entry on list row `row`, if that row is one (not a card or
+    /// a fallback).
     fn ranked_at(&self, row: usize) -> Option<&Ranked> {
-        self.ranked.get(row.checked_sub(self.answer_rows())?)
+        self.ranked.get(row.checked_sub(self.lead_rows())?)
     }
 
-    /// The app on list row `row`, if that row is an app (not the calculator
-    /// card or a fallback).
+    /// The app on list row `row`, if that row is an app (not a card or a
+    /// fallback).
     fn app_at(&self, row: usize) -> Option<&IndexedApp> {
         self.apps.get(self.ranked_at(row)?.index)
     }
 
     /// The fallback on list row `row`, if that row is one.
     fn fallback_at(&self, row: usize) -> Option<&Fallback> {
-        let index = row.checked_sub(self.answer_rows() + self.ranked.len())?;
+        let index = row.checked_sub(self.lead_rows() + self.ranked.len())?;
         self.fallbacks.get(index)
     }
 
@@ -949,6 +986,9 @@ impl Launcher {
         if self.answer.is_some() && self.cursor.selected == 0 {
             return "Paste Answer";
         }
+        if self.card_selected() {
+            return "Open Command";
+        }
         match self.fallback_at(self.cursor.selected) {
             Some(Fallback::Web(_)) => return "Search Web",
             Some(Fallback::Files(_)) => return "Search Files",
@@ -1013,20 +1053,24 @@ impl Launcher {
         if hide {
             self.hide(self.cursor.selected);
         }
-        let on_favorite = self.cursor.selected >= self.answer_rows()
-            && self.cursor.selected - self.answer_rows() < self.favorite_rows;
+        let on_favorite = self
+            .cursor
+            .selected
+            .checked_sub(self.lead_rows())
+            .is_some_and(|row| row < self.favorite_rows);
         if on_favorite && (move_up || move_down) {
             self.move_favorite(self.cursor.selected, move_up);
         }
     }
 
-    /// 1 when a calculator answer occupies row 0.
-    fn answer_rows(&self) -> usize {
-        usize::from(self.answer.is_some())
+    /// 1 when a card occupies row 0: the calculator's answer, or for an
+    /// empty query the one set by `set_card`.
+    fn lead_rows(&self) -> usize {
+        usize::from(self.answer.is_some() || self.shows_card())
     }
 
     fn row_count(&self) -> usize {
-        self.answer_rows() + self.list_len()
+        self.lead_rows() + self.list_len()
     }
 
     /// Rows in the scrolling list: the ranked entries, then the fallbacks.
@@ -1042,9 +1086,13 @@ impl Launcher {
             if self.ranked_for.is_some() {
                 // The query changed (not just the index): start from the top.
                 self.cursor.reset();
+                self.select_first = true;
                 self.confirming = None;
             }
             self.rank_now(query);
+            if std::mem::take(&mut self.select_first) && self.shows_card() {
+                self.cursor.selected = 1;
+            }
         }
     }
 
@@ -1059,6 +1107,7 @@ impl Launcher {
         self.ranked
             .retain(|r| !self.hidden.contains(&self.apps[r.index].id));
         let trimmed = query.trim();
+        self.query_empty = trimmed.is_empty();
         // An empty query leads with the favorites, in the user's order.
         self.favorite_rows = 0;
         if trimmed.is_empty() {
@@ -1136,9 +1185,9 @@ impl Launcher {
             return;
         }
 
-        // The answer card stays put above the list, which scrolls in the
-        // rows the card and the "Results" header leave.
-        let offset = self.answer_rows();
+        // A card stays put above the list, which scrolls in the rows the card
+        // (and under an answer, the "Results" header) leaves.
+        let offset = self.lead_rows();
         let list_len = self.list_len();
         // Favorites and the other suggestions are split by a "Suggestions"
         // header, which takes one row.
@@ -1146,13 +1195,13 @@ impl Launcher {
         // Fallbacks after results sit under their own header, which also
         // takes a row. With no results they are the results: no header.
         let fallback_header = !self.ranked.is_empty() && !self.fallbacks.is_empty();
-        let list_rows = if offset == 1 {
-            self.rows.saturating_sub(CARD_ROWS).max(1)
-        } else if split || fallback_header {
-            self.rows.saturating_sub(1).max(1)
+        let taken = if self.answer.is_some() {
+            CARD_ROWS
         } else {
-            self.rows
+            usize::from(self.shows_card()) * list::ROOT_CARD_ROWS
+                + usize::from(split || fallback_header)
         };
+        let list_rows = self.rows.saturating_sub(taken).max(1);
         let step = list::wheel_rows(ui, theme::ROW_STRIDE, &mut self.cursor.wheel);
         if self.cursor.selected >= offset {
             let row = list_cursor::scroll_window(
@@ -1169,7 +1218,7 @@ impl Launcher {
                 list_rows,
             );
         } else {
-            // The calculator card stays selected; only the list scrolls.
+            // The card stays selected; only the list scrolls.
             list_cursor::scroll_window(
                 &mut self.cursor.first_row,
                 self.cursor.selected,
@@ -1341,6 +1390,10 @@ impl Launcher {
             self.paste_answer = Some(answer.result.clone());
             return;
         }
+        if row == 0 && self.shows_card() {
+            self.open_command = self.card;
+            return;
+        }
         match self.fallback_at(row) {
             Some(Fallback::Web(query)) => {
                 let template = self.search_engine.template_or(&self.custom_search_url);
@@ -1446,17 +1499,8 @@ const CARD_ARROW_GAP: f32 = 24.0;
 /// Raycast's calculator card: the input and the result side by side in
 /// large text, each over a gray unit caption, with an arrow between them.
 fn answer_card(ui: &mut egui::Ui, answer: &Answer, selected: bool) -> egui::Response {
-    let size = Vec2::new(ui.available_width(), CARD_HEIGHT);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-    let widgets = &ui.visuals().widgets;
-    let fill = if selected {
-        theme::selected_fill(ui)
-    } else if response.hovered() {
-        widgets.hovered.bg_fill
-    } else {
-        widgets.inactive.bg_fill
-    };
-    let caption_fill = widgets.inactive.bg_fill;
+    let (rect, response) = list::card(ui, CARD_HEIGHT, selected);
+    let caption_fill = ui.visuals().widgets.inactive.bg_fill;
     let text = ui.visuals().text_color();
     let weak = ui.visuals().weak_text_color();
     let heading = egui::TextStyle::Heading.resolve(ui.style()).size;
@@ -1464,10 +1508,6 @@ fn answer_card(ui: &mut egui::Ui, answer: &Answer, selected: bool) -> egui::Resp
     let small = egui::TextStyle::Small.resolve(ui.style());
 
     let painter = ui.painter();
-    painter.rect_filled(rect, 8, fill);
-    if selected {
-        painter.add(theme::selection_pip(ui, rect));
-    }
     let half = rect.width() / 2.0;
     let sides = [
         (&answer.input, answer.input_label),
@@ -1479,8 +1519,8 @@ fn answer_card(ui: &mut egui::Ui, answer: &Answer, selected: bool) -> egui::Resp
             Vec2::new(half, rect.height()),
         )
         .shrink2(Vec2::new(CARD_ARROW_GAP, 0.0));
-        let value = one_line(ui, value, big.clone(), text, side.width());
-        let caption = one_line(ui, label, small.clone(), weak, side.width() - 12.0);
+        let value = theme::one_line(ui, value, big.clone(), text, side.width());
+        let caption = theme::one_line(ui, label, small.clone(), weak, side.width() - 12.0);
         let pill = caption.size() + Vec2::new(12.0, 4.0);
         let gap = 6.0;
         let top = side.center().y - (value.size().y + gap + pill.y) / 2.0;
@@ -1503,19 +1543,6 @@ fn answer_card(ui: &mut egui::Ui, answer: &Answer, selected: bool) -> egui::Resp
     painter.line_segment([c + Vec2::new(6.0, 0.0), c + Vec2::new(2.0, -4.0)], stroke);
     painter.line_segment([c + Vec2::new(6.0, 0.0), c + Vec2::new(2.0, 4.0)], stroke);
     response
-}
-
-/// `text` laid out on one line, cut with "…" past `width`.
-fn one_line(
-    ui: &egui::Ui,
-    text: &str,
-    font: egui::FontId,
-    color: Color32,
-    width: f32,
-) -> std::sync::Arc<egui::Galley> {
-    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
-    job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(1.0));
-    ui.ctx().fonts_mut(|f| f.layout_job(job))
 }
 
 fn kind_label(launch: &LaunchSpec) -> &'static str {
@@ -1546,6 +1573,7 @@ fn command_glyph(command: Command) -> Glyph {
         Command::CheckForUpdates => Glyph::new('\u{E895}', "🔄"), // Sync
         Command::ReportBug => Glyph::new('\u{EBE8}', "🐞"),       // Bug
         Command::HiddenEntries => Glyph::new('\u{ED1A}', "🙈"),   // Hide
+        Command::Weather => Glyph::new('\u{E753}', "☁"),          // Cloud
     }
 }
 

@@ -11,6 +11,7 @@ use crate::core::config::ConfigFile;
 use crate::core::config_edit::ConfigEdit;
 use crate::win::clipboard::ClipboardCommand;
 use crate::win::persistence::ClipboardStoreCommand;
+use crate::win::weather::WeatherRequest;
 
 use super::clipboard_view::ThumbnailRequest;
 use super::emoji_view::GlyphRequest;
@@ -34,6 +35,10 @@ pub enum Effect {
     /// A file query for the Windows Search worker: generation, text (§6.6).
     FileSearch(u64, String),
     Update(UpdateRequest),
+    /// A question for Open-Meteo (§17).
+    Weather(WeatherRequest),
+    /// The last forecast to keep on disk, or `None` to delete it.
+    SaveForecast(Option<Vec<u8>>),
     Clipboard(ClipboardCommand),
     Store(ClipboardStoreCommand),
     Thumbnail(ThumbnailRequest),

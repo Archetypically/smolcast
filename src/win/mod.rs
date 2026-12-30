@@ -20,12 +20,14 @@ pub mod paste;
 pub mod persistence;
 pub mod placement;
 pub mod process;
+pub mod region;
 pub mod setup;
 pub mod shell;
 pub mod single_instance;
 pub mod system;
 pub mod tray;
 pub mod update;
+pub mod weather;
 
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};

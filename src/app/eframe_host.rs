@@ -31,7 +31,7 @@ use crate::win::placement::PaletteWindow;
 use crate::win::shell::{self, IconTarget, IconWorker};
 use crate::win::tray::{self, TrayHandle};
 use crate::win::update::{self, UpdateWorker};
-use crate::win::{appearance, autostart, file_dialog, join_by, package};
+use crate::win::{appearance, autostart, file_dialog, join_by, package, weather};
 
 /// Startup facts decided before the window exists.
 pub struct Startup {
@@ -74,6 +74,9 @@ pub struct EframeApp {
     /// Clipboard image downscales.
     thumbnail_jobs: Vec<JoinHandle<()>>,
     font_list_job: Option<JoinHandle<()>>,
+    /// Requests to Open-Meteo (§17), and the flag that ends them on quit.
+    weather_jobs: Vec<JoinHandle<()>>,
+    weather_cancel: Arc<AtomicBool>,
     event_tx: Sender<AppEvent>,
     ctx: Context,
     paths: StatePaths,
@@ -273,6 +276,8 @@ impl EframeApp {
             paste_jobs: Vec::new(),
             thumbnail_jobs: Vec::new(),
             font_list_job: None,
+            weather_jobs: Vec::new(),
+            weather_cancel: Arc::new(AtomicBool::new(false)),
             event_tx,
             ctx,
             paths,
@@ -373,6 +378,7 @@ impl EframeApp {
         }
         self.launch_jobs.retain(|job| !job.is_finished());
         self.thumbnail_jobs.retain(|job| !job.is_finished());
+        self.weather_jobs.retain(|job| !job.is_finished());
         if let Some(job) = self.font_list_job.take_if(|job| job.is_finished()) {
             let _ = job.join();
         }
@@ -447,6 +453,18 @@ impl EframeApp {
                         .model
                         .updates_unavailable("the update thread did not start"),
                 },
+                Effect::Weather(request) => {
+                    let cancel = self.weather_cancel.clone();
+                    match weather::spawn(request.clone(), cancel, self.wake()) {
+                        Ok(job) => self.weather_jobs.push(job),
+                        Err(e) => self.model.weather_start_failed(&request, &e.to_string()),
+                    }
+                }
+                Effect::SaveForecast(bytes) => {
+                    if let Some(writer) = &self.state_writer {
+                        writer.save_forecast(bytes);
+                    }
+                }
                 Effect::Clipboard(command) => {
                     if let Some(clipboard) = &self.clipboard {
                         clipboard.send_command(command);
@@ -721,6 +739,7 @@ impl EframeApp {
 
         // Scan/icon/launch jobs cancel between items and are joined (§1.5 step 5).
         self.scan_cancel.store(true, Ordering::Release);
+        self.weather_cancel.store(true, Ordering::Release);
         for (_, cancel) in &self.paste_jobs {
             cancel.store(true, Ordering::Release);
         }
@@ -743,6 +762,9 @@ impl EframeApp {
             join_by(job, Some(deadline));
         }
         for (job, _) in self.paste_jobs.drain(..) {
+            join_by(job, Some(deadline));
+        }
+        for job in self.weather_jobs.drain(..) {
             join_by(job, Some(deadline));
         }
         for job in self.thumbnail_jobs.drain(..) {

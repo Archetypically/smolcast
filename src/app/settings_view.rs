@@ -36,6 +36,7 @@ pub struct SettingsView {
     save_request: Option<Settings>,
     open_file: bool,
     record_request: bool,
+    open_weather: bool,
     /// The draft as it was when Escape was pressed with unsaved changes; a
     /// second press leaves and discards them unless the draft changed since.
     confirm_discard: Option<Settings>,
@@ -56,6 +57,7 @@ impl SettingsView {
             save_request: None,
             open_file: false,
             record_request: false,
+            open_weather: false,
             confirm_discard: None,
             font_families: None,
             font_list_pending: false,
@@ -142,6 +144,10 @@ impl SettingsView {
         std::mem::take(&mut self.record_request)
     }
 
+    pub fn take_open_weather(&mut self) -> bool {
+        std::mem::take(&mut self.open_weather)
+    }
+
     /// Ctrl+S saves.
     pub fn handle_keys(&mut self, ui: &mut egui::Ui) {
         if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::S)) {
@@ -170,7 +176,10 @@ impl SettingsView {
         }
     }
 
-    pub fn ui(&mut self, ui: &mut egui::Ui, recording: bool) {
+    /// `weather_city` is the city whose weather shows, if any; the Weather
+    /// view edits it.
+    pub fn ui(&mut self, ui: &mut egui::Ui, recording: bool, weather_city: Option<&str>) {
+        let dirty = self.draft != self.saved;
         let draft = &mut self.draft;
 
         theme::section_label(ui, "General");
@@ -210,6 +219,25 @@ impl SettingsView {
                     "Check GitHub for a new version once a day",
                 );
             }
+            ui.end_row();
+
+            ui.label("Weather");
+            ui.horizontal(|ui| {
+                let label = match weather_city {
+                    Some(_) => "Change…",
+                    None => "Add a city…",
+                };
+                let open = ui
+                    .add_enabled(!dirty, egui::Button::new(label))
+                    .on_disabled_hover_text("Save or revert your changes first");
+                if open.clicked() {
+                    self.open_weather = true;
+                }
+                hint(
+                    ui,
+                    weather_city.unwrap_or("off; smolcast asks for no weather"),
+                );
+            });
             ui.end_row();
 
             ui.label("Web search");

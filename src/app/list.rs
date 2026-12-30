@@ -176,6 +176,32 @@ fn row_contents(
     response
 }
 
+/// List rows the card over the empty root list replaces, and the height that
+/// fills them exactly, so the window keeps its height. Weather is the one
+/// card so far (§17); another would share its row.
+pub const ROOT_CARD_ROWS: usize = 2;
+pub const ROOT_CARD_HEIGHT: f32 = ROOT_CARD_ROWS as f32 * theme::ROW_STRIDE - theme::SPACING;
+
+/// A full-width clickable card above a list, selected like a row but with a
+/// fill at rest. Returns where to paint its contents.
+pub fn card(ui: &mut egui::Ui, height: f32, selected: bool) -> (Rect, egui::Response) {
+    let size = Vec2::new(ui.available_width(), height);
+    let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+    let widgets = &ui.visuals().widgets;
+    let fill = if selected {
+        theme::selected_fill(ui)
+    } else if response.hovered() {
+        widgets.hovered.bg_fill
+    } else {
+        widgets.inactive.bg_fill
+    };
+    ui.painter().rect_filled(rect, 8, fill);
+    if selected {
+        ui.painter().add(theme::selection_pip(ui, rect));
+    }
+    (rect, response)
+}
+
 /// Columns of a list beside a preview pane, in points.
 const LIST_WIDTH: f32 = 300.0;
 
