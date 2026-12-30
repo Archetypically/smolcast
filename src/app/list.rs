@@ -1,6 +1,5 @@
-//! List mechanics shared by the launcher, clipboard, and snippet views: wheel
-//! input and row chrome. Selection and scroll math is in
-//! `core::list_cursor`.
+//! List mechanics shared by the palette's views: wheel input, Shift+Delete
+//! and row chrome. Selection and scroll math is in `core::list_cursor`.
 
 use egui::emath::GuiRounding as _;
 use egui::{
@@ -39,6 +38,27 @@ pub fn scroll(
 ) -> std::ops::Range<usize> {
     let step = wheel_rows(ui, theme::ROW_STRIDE, &mut cursor.wheel);
     cursor.scroll(count, visible, step)
+}
+
+/// Take a press of Shift+Delete, the delete key of the lists and weather. On
+/// Windows egui turns it into `Cut` and sends no key. If text is selected in
+/// the focused field, the `Cut` is left for that field.
+pub fn consume_shift_delete(ui: &egui::Ui) -> bool {
+    let text_selected = ui
+        .memory(|m| m.focused())
+        .and_then(|id| egui::TextEdit::load_state(ui.ctx(), id))
+        .and_then(|state| state.cursor.char_range())
+        .is_some_and(|range| !range.is_empty());
+    if text_selected {
+        return false;
+    }
+    ui.input_mut(|i| {
+        let pressed = i.modifiers.shift_only() && i.events.contains(&egui::Event::Cut);
+        if pressed {
+            i.events.retain(|event| *event != egui::Event::Cut);
+        }
+        pressed
+    })
 }
 
 /// How a row stands in its list window.

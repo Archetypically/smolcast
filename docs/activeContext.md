@@ -442,7 +442,9 @@ older than an hour after sleep; idle CPU 0 with a city set.
 - **egui**: a new zoom factor applies next frame, and window sizes are in
   zoomed points; keyboard zoom is disabled. A focused TextEdit strokes
   `visuals.selection.stroke` (width set to 0). Modifier keys arrive as their
-  own key events (`is_modifier_key` in hotkey recording).
+  own key events (`is_modifier_key` in hotkey recording). On Windows
+  Shift+Delete arrives as `Cut` with no key event
+  (`list::consume_shift_delete`).
 - **windows-rs 0.62**: HWND is not `Send` (pass as `isize`); `CreateMutexW`
   returns Ok on ERROR_ALREADY_EXISTS (check `GetLastError`); pass `PCWSTR`
   from a NUL-terminated `Vec<u16>`.

@@ -559,19 +559,18 @@ impl ClipboardView {
     /// Consume navigation and action keys before the search field sees them.
     /// `paste_enabled` is false while a paste is in flight.
     pub fn handle_keys(&mut self, ui: &mut egui::Ui, paste_enabled: bool) {
-        let (down, up, enter, delete) = ui.input_mut(|i| {
+        let (down, up, enter) = ui.input_mut(|i| {
             (
                 i.consume_key(Modifiers::NONE, Key::ArrowDown),
                 i.consume_key(Modifiers::NONE, Key::ArrowUp),
                 i.consume_key(Modifiers::NONE, Key::Enter),
-                i.consume_key(Modifiers::SHIFT, Key::Delete),
             )
         });
         self.cursor.step(self.filtered.len(), down, up);
         if enter && paste_enabled {
             self.commit();
         }
-        if delete {
+        if list::consume_shift_delete(ui) {
             self.delete_selected();
         }
     }
