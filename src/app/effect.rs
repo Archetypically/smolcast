@@ -11,6 +11,7 @@ use crate::core::config::ConfigFile;
 use crate::core::config_edit::ConfigEdit;
 use crate::win::clipboard::ClipboardCommand;
 use crate::win::persistence::ClipboardStoreCommand;
+use crate::win::tickers::TickerRequest;
 use crate::win::weather::WeatherRequest;
 
 use super::clipboard_view::ThumbnailRequest;
@@ -39,6 +40,10 @@ pub enum Effect {
     Weather(WeatherRequest),
     /// The last forecast to keep on disk, or `None` to delete it.
     SaveForecast(Option<Vec<u8>>),
+    /// A stock quote request to Yahoo Finance (§18).
+    Ticker(TickerRequest),
+    /// The last stock quotes to keep on disk, or `None` to delete them.
+    SaveTickers(Option<Vec<u8>>),
     Clipboard(ClipboardCommand),
     Store(ClipboardStoreCommand),
     Thumbnail(ThumbnailRequest),

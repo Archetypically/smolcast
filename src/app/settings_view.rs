@@ -17,11 +17,13 @@ use crate::core::config::{
     MIN_CLIPBOARD_ENTRIES, MIN_CLIPBOARD_ITEM_BYTES, PaletteSize, ReduceMotion, SearchEngine,
     Settings, TextSize, matches_ignored_app, matches_ignored_entry,
 };
+use crate::core::tickers::{self, MAX_TICKERS};
 use crate::core::update::Update;
 use crate::win::{hotkey, package};
 
 use super::model::UpdateStatus;
 use super::theme;
+use super::ticker_cards::{SymbolLookup, TickerCards};
 
 const MIB: f64 = 1024.0 * 1024.0;
 
@@ -76,6 +78,12 @@ pub struct SettingsView {
     close_snippet_apps: bool,
     /// Built-in supported apps formatted as picker options for Snippets.
     supported_snippet_apps: Vec<InstalledAppOption>,
+    /// Symbol being typed in Settings > General > Stock tickers.
+    ticker_input: String,
+    /// Inline format/duplicate error for `ticker_input`.
+    ticker_error: Option<String>,
+    /// Symbol just added in Settings, to check against Yahoo Finance immediately.
+    check_ticker: Option<String>,
 }
 
 impl SettingsView {
@@ -108,6 +116,9 @@ impl SettingsView {
             snippet_apps_open: false,
             close_snippet_apps: false,
             supported_snippet_apps,
+            ticker_input: String::new(),
+            ticker_error: None,
+            check_ticker: None,
         }
     }
 
@@ -127,6 +138,9 @@ impl SettingsView {
         self.snippet_apps_search.clear();
         self.snippet_apps_open = false;
         self.close_snippet_apps = false;
+        self.ticker_input.clear();
+        self.ticker_error = None;
+        self.check_ticker = None;
         !std::mem::replace(&mut self.font_list_pending, true)
     }
 
@@ -225,6 +239,10 @@ impl SettingsView {
         self.update_action.take()
     }
 
+    pub fn take_check_ticker(&mut self) -> Option<String> {
+        self.check_ticker.take()
+    }
+
     /// Ctrl+S saves.
     pub fn handle_keys(&mut self, ui: &mut egui::Ui) {
         if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::S)) {
@@ -254,12 +272,15 @@ impl SettingsView {
     }
 
     /// `weather_city` is the city whose weather shows, if any; the Weather
-    /// view edits it. `installed_apps` backs the Clipboard ignored-apps picker.
+    /// view edits it. `tickers` provides lookup state so unknown symbols say so
+    /// here. `installed_apps` backs the Clipboard ignored-apps picker.
+    #[allow(clippy::too_many_arguments)]
     pub fn ui(
         &mut self,
         ui: &mut egui::Ui,
         recording: bool,
         weather_city: Option<&str>,
+        tickers: &TickerCards,
         update_status: UpdateStatus,
         available_update: Option<&Update>,
         installed_apps: &[InstalledAppOption],
@@ -367,6 +388,18 @@ impl SettingsView {
                     weather_city.unwrap_or("off; smolcast asks for no weather"),
                 );
             });
+            ui.end_row();
+
+            ui.label("Stock tickers");
+            tickers_editor(
+                ui,
+                &mut draft.tickers,
+                weather_city.is_some(),
+                tickers,
+                &mut self.ticker_input,
+                &mut self.ticker_error,
+                &mut self.check_ticker,
+            );
             ui.end_row();
 
             ui.label("Web search");
@@ -638,6 +671,8 @@ impl SettingsView {
             {
                 self.draft = self.saved.clone();
                 self.status = Status::Idle;
+                self.ticker_input.clear();
+                self.ticker_error = None;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
@@ -1049,4 +1084,93 @@ fn toggle_ignored_app(ignored: &mut Vec<String>, exe: &str, enabled: bool) {
     } else {
         ignored.retain(|entry| !matches_ignored_entry(exe, entry));
     }
+}
+
+fn tickers_editor(
+    ui: &mut egui::Ui,
+    symbols: &mut Vec<String>,
+    has_weather: bool,
+    tickers: &TickerCards,
+    input: &mut String,
+    error: &mut Option<String>,
+    check_ticker: &mut Option<String>,
+) {
+    ui.vertical(|ui| {
+        if symbols.is_empty() {
+            hint(ui, "off; smolcast asks for no prices");
+        } else {
+            let mut remove = None;
+            for (idx, sym) in symbols.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    ui.strong(sym);
+                    match tickers.lookup_status(sym) {
+                        SymbolLookup::Unknown => {
+                            ui.label(
+                                RichText::new("Unknown symbol")
+                                    .color(theme::WARNING)
+                                    .small(),
+                            );
+                        }
+                        SymbolLookup::Loading => hint(ui, "checking…"),
+                        SymbolLookup::Known(Some(name)) => {
+                            ui.add(egui::Label::new(RichText::new(name).weak().small()).truncate());
+                        }
+                        SymbolLookup::Error(err) => {
+                            ui.add(egui::Label::new(RichText::new(err).weak().small()).truncate());
+                        }
+                        SymbolLookup::Known(None) | SymbolLookup::Idle => {}
+                    }
+                    if ui
+                        .small_button("×")
+                        .on_hover_text(format!("Remove {sym}"))
+                        .clicked()
+                    {
+                        remove = Some(idx);
+                    }
+                });
+            }
+            if let Some(idx) = remove {
+                symbols.remove(idx);
+                *error = None;
+            }
+        }
+
+        if symbols.len() < MAX_TICKERS {
+            ui.horizontal(|ui| {
+                let edit = ui.add(
+                    egui::TextEdit::singleline(input)
+                        .desired_width(110.0)
+                        .hint_text("AAPL"),
+                );
+                let enter = edit.lost_focus()
+                    && ui.input(|i| i.key_pressed(Key::Enter))
+                    && !input.trim().is_empty();
+                if edit.changed() {
+                    *error = None;
+                }
+                let clicked = ui
+                    .add_enabled(!input.trim().is_empty(), egui::Button::new("Add"))
+                    .clicked();
+                if enter || clicked {
+                    let normalized = tickers::normalize_symbol(input);
+                    if let Some(problem) = tickers::symbol_problem(&normalized) {
+                        *error = Some(problem);
+                    } else if symbols.iter().any(|s| s.eq_ignore_ascii_case(&normalized)) {
+                        *error = Some(format!("{normalized} is already listed"));
+                    } else {
+                        symbols.push(normalized.clone());
+                        *check_ticker = Some(normalized);
+                        input.clear();
+                        *error = None;
+                    }
+                }
+            });
+        }
+
+        if let Some(err) = error.as_deref() {
+            ui.label(RichText::new(err).color(theme::ERROR).small());
+        } else if has_weather && symbols.len() >= MAX_TICKERS {
+            hint(ui, "weather uses 1 of 3 card slots; the first 2 show");
+        }
+    });
 }

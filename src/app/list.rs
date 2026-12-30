@@ -206,7 +206,18 @@ pub const ROOT_CARD_HEIGHT: f32 = ROOT_CARD_ROWS as f32 * theme::ROW_STRIDE - th
 /// A full-width clickable card above a list, selected like a row but with a
 /// fill at rest. Returns where to paint its contents.
 pub fn card(ui: &mut egui::Ui, height: f32, selected: bool) -> (Rect, egui::Response) {
-    let size = Vec2::new(ui.available_width(), height);
+    card_sized(ui, ui.available_width(), height, selected)
+}
+
+/// A clickable card of explicit `width` and `height`, used when weather and
+/// stock ticker cards share the root card row.
+pub fn card_sized(
+    ui: &mut egui::Ui,
+    width: f32,
+    height: f32,
+    selected: bool,
+) -> (Rect, egui::Response) {
+    let size = Vec2::new(width, height);
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     let widgets = &ui.visuals().widgets;
     let fill = if selected {

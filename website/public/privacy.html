@@ -31,7 +31,7 @@
     <title>Privacy · smolcast</title>
     <meta
       name="description"
-      content="smolcast collects nothing. What the Windows app keeps on your PC (a few files), the one daily update check it makes, the weather it asks for if you add a city, and what this website records (Google Analytics only)."
+      content="smolcast collects nothing. What the Windows app keeps on your PC (a few files), the one daily update check it makes, the weather or stock quotes it asks for if you add a city or ticker, and what this website records (Google Analytics only)."
     />
     <link rel="canonical" href="https://smolcast.evanlee.engineer/privacy" />
     <link rel="alternate" type="text/markdown" href="https://smolcast.evanlee.engineer/privacy.md" />
@@ -128,7 +128,7 @@
         <h1>smolcast collects nothing.</h1>
         <p class="lead">
           Your stuff stays on your PC. The app makes one request a day, an update check you can switch off. It asks for
-          weather only if you add a city. This site uses Google Analytics to count visits.
+          weather or stock prices only if you add a city or a ticker. This site uses Google Analytics to count visits.
         </p>
         <p class="stamp">
           <span class="tag">Updated <time datetime="2026-12-30">30 Dec 2026</time></span>
@@ -141,7 +141,9 @@
         </li>
         <li class="card">
           <span class="figure">1</span
-          ><span>Request a day: the update check, with an off switch. Weather is off until you add a city</span>
+          ><span
+            >Request a day: the update check, with an off switch. Weather and tickers are off until you add one</span
+          >
         </li>
         <li class="card">
           <span class="figure">0</span><span>Analytics on the app (the website uses Google Analytics)</span>
@@ -154,7 +156,7 @@
         <ul class="files">
           <li>
             <code>%APPDATA%\smolcast\config.toml</code
-            ><span>Your settings, scripts, snippets, quicklinks and weather city</span>
+            ><span>Your settings, scripts, snippets, quicklinks, stock tickers and weather city</span>
           </li>
           <li><code>%APPDATA%\smolcast\favorites.json</code><span>The results you pinned</span></li>
           <li><code>%APPDATA%\smolcast\hidden.json</code><span>The results you hid</span></li>
@@ -172,6 +174,10 @@
           <li>
             <code>%LOCALAPPDATA%\smolcast\weather.json</code
             ><span>Only with a city: its last forecast. Removing the city deletes it</span>
+          </li>
+          <li>
+            <code>%LOCALAPPDATA%\smolcast\tickers.json</code
+            ><span>Only with tickers: their last quotes. Removing the last ticker deletes it</span>
           </li>
           <li>
             <code>%LOCALAPPDATA%\smolcast\crash.log</code
@@ -214,6 +220,20 @@
               >).
             </p>
             <p>Off switch: <strong>Remove City</strong> in the Weather view.</p>
+          </article>
+          <article class="card">
+            <h3>Stock tickers</h3>
+            <p class="by"><span class="status part">Off until you add a symbol</span></p>
+            <p>
+              Adding a symbol in settings checks it against Yahoo Finance (<code>query1.finance.yahoo.com</code>,
+              falling back to <code>query2.finance.yahoo.com</code>). Once saved, opening the palette asks Yahoo Finance
+              for each shown symbol’s price when the last quote is over 60 seconds old. That sends the symbols you
+              follow, smolcast’s version and your IP address (<a
+                href="https://legal.yahoo.com/us/en/yahoo/privacy/index.html"
+                >Yahoo’s privacy policy</a
+              >). Nothing runs while the palette is hidden.
+            </p>
+            <p>Off switch: remove every ticker in <strong>Settings &gt; General &gt; Stock tickers</strong>.</p>
           </article>
           <article class="card">
             <h3>Only when you ask</h3>

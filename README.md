@@ -29,6 +29,7 @@ smolcast is a Windows take on [Tinycast](https://github.com/abue-ammar/tinycast)
 - **Scripts**: track a script file on disk, then run it from the search or its own hotkey, with saved arguments or ones you type for that run.
 - **Snippets**: save text you paste often, find it by name or keyword, edit it right in the palette, or turn on as-you-type keyword expansion in supported apps (off by default, via Windows UI Automation rather than a keyboard hook).
 - **Weather**: add a city and see the current weather at the top of the list, with the next hours and 5 days one Enter away. Forecasts come from Open-Meteo. It is off, and asks for nothing, until you add a city.
+- **Stock tickers**: follow stock symbols in Settings and see their price and today's change at the top of the list, sharing up to 3 card slots with weather. Enter opens the stock's Yahoo Finance page in your browser. Off, and asks for nothing, until you add a symbol.
 - **Feels native**: a calm look of its own in Raycast's shape, Mica backdrop, rounded corners, light and dark modes with five color themes (Default, Claude, Slate, Sage, Mono), opens on the monitor under your cursor.
 - **Lively, never slow**: the palette settles in, views slide, the selection glides, and nothing waits on an animation. Reduced motion follows Windows' Animation effects setting or your choice.
 - **Forgiving**: dismiss by accident and the palette comes back as you left it for 30 seconds.
@@ -64,6 +65,7 @@ Open **smolcast settings** from the palette, or edit `%APPDATA%\smolcast\config.
 | `summon_hotkey` | `control+alt+Space` | Global hotkey that opens the palette |
 | `start_at_login` | `false` | Start smolcast when you sign in |
 | `check_for_updates` | `true` | Check GitHub once a day for a new release |
+| `tickers` | `[]` | Stock symbols shown as cards over the empty root list (up to 3 cards total, weather included); off when empty |
 | `appearance` | `system` | `system` (follow Windows), `light` or `dark` |
 | `theme` | `default` | Color theme: `default`, `claude`, `slate`, `sage` or `mono`; each has a light and a dark variant |
 | `mica_opacity` | per theme | How much of the theme's color covers the Mica backdrop, `0` to `100` percent; leave it out for the theme's default |
@@ -118,7 +120,7 @@ You rarely need to write `[scripts]` by hand: **Track Script File** picks a `.ps
 
 ## Privacy
 
-Your data stays on your computer. The only request smolcast makes on its own is a daily check of this project's GitHub releases (turn it off with `check_for_updates`); it sends nothing about you beyond smolcast's version in its user agent. Weather is off until you add a city. Searching for one sends what you typed to [Open-Meteo](https://open-meteo.com/), and once it is added, opening the palette asks for its forecast by coordinates when the last one is 15 minutes old. Remove the city to stop. Web searches and quicklinks open in your browser only when you choose them, and file search uses the Windows Search index on your PC. Clipboard contents never go into logs, and smolcast's own clipboard history is encrypted for your Windows account. It honors apps that mark clipboard data as excluded from history, but it cannot detect every password.
+Your data stays on your computer. The only request smolcast makes on its own is a daily check of this project's GitHub releases (turn it off with `check_for_updates`); it sends nothing about you beyond smolcast's version in its user agent. Weather is off until you add a city. Searching for one sends what you typed to [Open-Meteo](https://open-meteo.com/), and once it is added, opening the palette asks for its forecast by coordinates when the last one is 15 minutes old. Remove the city to stop. Stock tickers are off until you add a symbol; then opening the palette asks Yahoo Finance for the symbols you follow when a price is over 60 seconds old, sending those symbols, smolcast's version, and your IP address. Remove all tickers to stop. Web searches and quicklinks open in your browser only when you choose them, and file search uses the Windows Search index on your PC. Clipboard contents never go into logs, and smolcast's own clipboard history is encrypted for your Windows account. It honors apps that mark clipboard data as excluded from history, but it cannot detect every password.
 
 ## Building from source
 
@@ -136,7 +138,7 @@ It also cross-compiles from Linux or WSL (`task up` there installs MinGW). See [
 Issues and pull requests are welcome. Start with [docs/activeContext.md](docs/activeContext.md) for the current state and [docs/systemPatterns.md](docs/systemPatterns.md) for the architecture. Design choices and their reasons are in [docs/decisions/](docs/decisions/), and the visual rules are in [docs/DESIGN.md](docs/DESIGN.md).
 
 > [!IMPORTANT]
-> smolcast stays small on purpose. Features that need an extension system, a browser engine, a background service, or the network (beyond the update check and weather for a city you add) are out of scope ([docs/projectbrief.md](docs/projectbrief.md)).
+> smolcast stays small on purpose. Features that need an extension system, a browser engine, a background service, or the network (beyond the update check, weather for a city you add, and stock tickers you follow) are out of scope ([docs/projectbrief.md](docs/projectbrief.md)).
 
 ## License
 

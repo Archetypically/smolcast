@@ -409,11 +409,22 @@ impl WeatherView {
 
     /// The card over the empty root list. Returns whether it was clicked.
     pub fn card(&self, ui: &mut egui::Ui, selected: bool) -> bool {
+        self.card_in(ui, ui.available_width(), selected)
+    }
+
+    /// The weather card drawn in `width` points (full-width alone, or narrower
+    /// when sharing the root card row with stock tickers).
+    pub fn card_in(&self, ui: &mut egui::Ui, width: f32, selected: bool) -> bool {
         let Some(city) = &self.city else {
             return false;
         };
-        let (rect, response) = list::card(ui, list::ROOT_CARD_HEIGHT, selected);
-        let inner = rect.shrink2(Vec2::new(f32::from(theme::GUTTER), 0.0));
+        let (rect, response) = list::card_sized(ui, width, list::ROOT_CARD_HEIGHT, selected);
+        let pad_x = if width < 320.0 {
+            10.0
+        } else {
+            f32::from(theme::GUTTER)
+        };
+        let inner = rect.shrink2(Vec2::new(pad_x, 0.0));
         let strong = ui.visuals().text_color();
         // The card's fill takes the gray text below 4.5:1; this gives it back.
         let weak = ui.visuals().weak_text_color().lerp_to_gamma(strong, 0.2);
@@ -433,23 +444,57 @@ impl WeatherView {
         let hours = forecast.from_now(now);
         let reading = hours[0];
         let (sky, words) = weather::condition(reading.code);
+        let compact = width < 420.0;
+        let narrow = width < 320.0;
+        let icon_edge = if narrow {
+            28.0
+        } else if compact {
+            34.0
+        } else {
+            CARD_ICON
+        };
         let icon = Rect::from_center_size(
-            Pos2::new(inner.left() + CARD_ICON / 2.0, inner.center().y),
-            Vec2::splat(CARD_ICON),
+            Pos2::new(inner.left() + icon_edge / 2.0, inner.center().y),
+            Vec2::splat(icon_edge),
         );
         weather_icon::paint(ui.painter(), icon, sky, reading.daylight, strong);
+        let temp_scale = if narrow {
+            1.3
+        } else if compact {
+            1.45
+        } else {
+            1.6
+        };
         let temperature = ui.painter().text(
-            Pos2::new(icon.right() + 12.0, inner.center().y),
+            Pos2::new(
+                icon.right() + if narrow { 8.0 } else { 12.0 },
+                inner.center().y,
+            ),
             Align2::LEFT_CENTER,
             units.temperature(reading.temperature),
-            big(ui, 1.6),
+            big(ui, temp_scale),
             strong,
         );
+
+        let place = if now - forecast.fetched_ms < CARD_AGE_MS {
+            city.city.clone()
+        } else {
+            format!("{}, {}", city.city, weather::age(now, forecast.fetched_ms))
+        };
+        let left = temperature.right() + if narrow { 10.0 } else { 14.0 };
+        if narrow {
+            // Narrow (sharing with 2 tickers): city & condition stacked beside
+            // temp, with the required credit link tucked cleanly underneath.
+            let lines = [(place, body, strong), (words.to_owned(), small, weak)];
+            two_lines(ui, inner, left, inner.right(), lines);
+            let _ = credit_link(ui, inner.right(), inner.bottom() - 8.0, weak);
+            return response.clicked();
+        }
 
         // The right side first; the words take what it leaves.
         let credit = credit_link(ui, inner.right(), inner.center().y + 11.0, weak);
         let mut right = credit.rect.left();
-        if let Some(today) = forecast.days_from(now).next() {
+        if !compact && let Some(today) = forecast.days_from(now).next() {
             let high_low = format!(
                 "High {}   Low {}",
                 units.temperature(today.high),
@@ -461,12 +506,6 @@ impl WeatherView {
                     .text(at, Align2::RIGHT_CENTER, high_low, small.clone(), strong);
             right = right.min(drawn.left());
         }
-        let place = if now - forecast.fetched_ms < CARD_AGE_MS {
-            city.city.clone()
-        } else {
-            format!("{}, {}", city.city, weather::age(now, forecast.fetched_ms))
-        };
-        let left = temperature.right() + 14.0;
         let lines = [(words.to_owned(), body, strong), (place, small, weak)];
         two_lines(ui, inner, left, right - 12.0, lines);
         response.clicked()

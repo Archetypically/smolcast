@@ -203,13 +203,21 @@ sizes and layout do not change with it, and monospace text keeps egui's font.
   height. The card is selected first; Enter pastes the result (the footer
   reads "Paste Answer"). Fill: control at rest, hover fill on hover,
   selection fill and pip when selected.
-- **Weather card** (`WeatherView::card`, on `list::card` like the calculator's).
+- **Weather card** (`WeatherView::card`, on `list::card_sized` like the calculator's).
   While a city is set it leads the empty root list, above the "Favorites" or
   "Suggestions" header, and takes two list rows. Left: the weather icon, the
   temperature at 1.6× the search size, then the condition over the city. Right:
   the day's high and low over the credit, in small text. Its gray text is a
   fifth closer to the text color, for 4.5:1 on the card's fill. The first entry
-  below it stays the selected one; Up reaches the card.
+  below it stays the selected one; Up reaches the card. When sharing the row
+  with stock tickers it narrows cleanly, dropping High/Low before the credit.
+- **Stock ticker cards** (`TickerCards::card`, on `list::card_sized`, decision
+  049). Share the empty root list's 2-row card area with Weather, up to 3 cards
+  total. Each card shows the symbol, price, today's change with a `+` or `-`
+  sign in the normal text color (no red or green), and the quote's age in gray
+  when over 60 seconds old. Up reaches the card row, Left and Right move
+  between cards, and Enter or a click opens the stock's Yahoo Finance page in
+  the browser.
 - **Weather view.** One dominant number: the temperature at 2.4× the search
   size, beside its icon, with the condition, city and age, and "Feels like",
   "Humidity" and "Wind" on the right. Under it a strip of nine hours, where the

@@ -33,7 +33,7 @@ use crate::win::shell::{self, IconTarget, IconWorker};
 use crate::win::snippet_expand::SnippetExpander;
 use crate::win::tray::{self, TrayHandle};
 use crate::win::update::{self, UpdateWorker};
-use crate::win::{appearance, autostart, file_dialog, join_by, package, weather};
+use crate::win::{appearance, autostart, file_dialog, join_by, package, tickers, weather};
 
 /// Startup facts decided before the window exists.
 pub struct Startup {
@@ -84,6 +84,9 @@ pub struct EframeApp {
     /// Requests to Open-Meteo (§17), and the flag that ends them on quit.
     weather_jobs: Vec<JoinHandle<()>>,
     weather_cancel: Arc<AtomicBool>,
+    /// Requests to Yahoo Finance (§18), and the flag that ends them on quit.
+    ticker_jobs: Vec<JoinHandle<()>>,
+    ticker_cancel: Arc<AtomicBool>,
     event_tx: Sender<AppEvent>,
     ctx: Context,
     paths: StatePaths,
@@ -287,6 +290,8 @@ impl EframeApp {
             font_list_job: None,
             weather_jobs: Vec::new(),
             weather_cancel: Arc::new(AtomicBool::new(false)),
+            ticker_jobs: Vec::new(),
+            ticker_cancel: Arc::new(AtomicBool::new(false)),
             event_tx,
             ctx,
             paths,
@@ -390,6 +395,7 @@ impl EframeApp {
         self.launch_jobs.retain(|job| !job.is_finished());
         self.thumbnail_jobs.retain(|job| !job.is_finished());
         self.weather_jobs.retain(|job| !job.is_finished());
+        self.ticker_jobs.retain(|job| !job.is_finished());
         if let Some(job) = self.font_list_job.take_if(|job| job.is_finished()) {
             let _ = job.join();
         }
@@ -474,6 +480,18 @@ impl EframeApp {
                 Effect::SaveForecast(bytes) => {
                     if let Some(writer) = &self.state_writer {
                         writer.save_forecast(bytes);
+                    }
+                }
+                Effect::Ticker(request) => {
+                    let cancel = self.ticker_cancel.clone();
+                    match tickers::spawn(request.clone(), cancel, self.wake()) {
+                        Ok(job) => self.ticker_jobs.push(job),
+                        Err(e) => self.model.ticker_start_failed(&request, &e.to_string()),
+                    }
+                }
+                Effect::SaveTickers(bytes) => {
+                    if let Some(writer) = &self.state_writer {
+                        writer.save_tickers(bytes);
                     }
                 }
                 Effect::Clipboard(command) => {
@@ -805,6 +823,7 @@ impl EframeApp {
         // Scan/icon/launch jobs cancel between items and are joined (§1.5 step 5).
         self.scan_cancel.store(true, Ordering::Release);
         self.weather_cancel.store(true, Ordering::Release);
+        self.ticker_cancel.store(true, Ordering::Release);
         for (_, cancel) in &self.paste_jobs {
             cancel.store(true, Ordering::Release);
         }
@@ -830,6 +849,9 @@ impl EframeApp {
             join_by(job, Some(deadline));
         }
         for job in self.weather_jobs.drain(..) {
+            join_by(job, Some(deadline));
+        }
+        for job in self.ticker_jobs.drain(..) {
             join_by(job, Some(deadline));
         }
         for job in self.thumbnail_jobs.drain(..) {

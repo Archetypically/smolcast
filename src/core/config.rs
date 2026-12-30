@@ -190,8 +190,8 @@ pub struct Settings {
     #[serde(default = "default_web_search_url")]
     pub web_search_url: String,
     /// Ask GitHub once a day whether a newer release exists (§13). The one
-    /// network request smolcast makes on its own until a `[weather]` city is
-    /// added (§17). Optional; on.
+    /// network request smolcast makes on its own until a `[weather]` city
+    /// (§17) or a stock ticker (§18) is added. Optional; on.
     #[serde(default = "default_true")]
     pub check_for_updates: bool,
     /// Expand snippet keywords as you type in supported apps through Windows
@@ -202,6 +202,10 @@ pub struct Settings {
     /// is disabled (§10.6). Optional; empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub snippet_expansion_disabled_apps: Vec<String>,
+    /// Stock ticker symbols shown as cards over the empty root list (§18).
+    /// Optional; empty (off, makes no price requests).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tickers: Vec<String>,
 }
 
 fn default_web_search_url() -> String {
@@ -355,6 +359,7 @@ impl Default for Settings {
             check_for_updates: true,
             snippet_expansion: false,
             snippet_expansion_disabled_apps: Vec::new(),
+            tickers: Vec::new(),
         }
     }
 }
@@ -548,6 +553,26 @@ impl Settings {
         )?;
         if let Some(problem) = crate::core::web::template_problem(&self.web_search_url) {
             return Err(validation(path, format!("web_search_url {problem}")));
+        }
+        if self.tickers.len() > crate::core::tickers::MAX_TICKERS {
+            return Err(validation(
+                path,
+                format!(
+                    "tickers has {} entries (max {})",
+                    self.tickers.len(),
+                    crate::core::tickers::MAX_TICKERS
+                ),
+            ));
+        }
+        let mut seen_tickers = std::collections::HashSet::new();
+        for raw in &self.tickers {
+            let trimmed = raw.trim();
+            if let Some(problem) = crate::core::tickers::symbol_problem(trimmed) {
+                return Err(validation(path, format!("tickers {raw:?}: {problem}")));
+            }
+            if !seen_tickers.insert(trimmed.to_ascii_uppercase()) {
+                return Err(validation(path, format!("duplicate ticker {raw:?}")));
+            }
         }
         Ok(())
     }

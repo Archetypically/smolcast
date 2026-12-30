@@ -114,7 +114,7 @@ See how smolcast stacks up as an alternative to [Raycast for Windows](https://sm
 
 The only request smolcast makes on its own is a daily check of its GitHub releases, which sends nothing about you beyond smolcast’s version. Turn it off with `check_for_updates`.
 
-Weather is off until you add a city. Then opening the palette asks Open-Meteo for that city’s forecast, and removing the city stops it.
+Weather and stock tickers are off until you add a city or a symbol. Then opening the palette asks Open-Meteo for that city’s forecast or Yahoo Finance for the symbols you follow, and removing them stops it.
 
 Web searches and quicklinks open in your browser only when you choose them, and file search uses the Windows Search index on your PC. Clipboard contents never go into logs, smolcast’s own history is encrypted for your Windows account, and it honors apps that mark clipboard data as excluded from history.
 
@@ -189,7 +189,7 @@ Windows 11 on x64 PCs, which is where it is built and tested. There is no native
 
 ### Does smolcast collect any data?
 
-No. There is no telemetry and no account. The only request it makes on its own is a daily check of its GitHub releases, which sends nothing beyond its version, and you can turn it off with `check_for_updates`. Weather is off until you add a city; then opening the palette asks Open-Meteo for that city’s forecast. [Read the privacy policy](https://smolcast.evanlee.engineer/privacy).
+No. There is no telemetry and no account. The only request it makes on its own is a daily check of its GitHub releases, which sends nothing beyond its version, and you can turn it off with `check_for_updates`. Weather and stock tickers are off until you add a city or a symbol; then opening the palette asks Open-Meteo for that city’s forecast or Yahoo Finance for the symbols you follow. [Read the privacy policy](https://smolcast.evanlee.engineer/privacy).
 
 ### Does it support plugins or extensions?
 
