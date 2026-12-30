@@ -37,6 +37,9 @@ Shipped or in verification:
   installed in place on request.
 - **Weather**: the forecast for a city you add, from Open-Meteo, with a card
   over the empty root list. Off until then (decision 046).
+- **Stock tickers**: price cards for symbols you follow, from Yahoo Finance,
+  sharing the root card area with weather (up to 3 cards total). Off until you
+  add a symbol (decision 049).
 - **Polish**: tray icon, start at login, Raycast-style look, Mica, palette and
   text size settings.
 
@@ -54,8 +57,9 @@ Shipped or in verification:
   - Weather (decision 046): off until the user adds a city. Then a forecast
     request to Open-Meteo, carrying the city's coordinates, when the palette
     is summoned and the last forecast is at least 15 minutes old.
-  - Stock tickers (issue #45, approved, not built): off until the user adds
-    a ticker.
+  - Stock tickers (decision 049): off until the user adds a ticker. Then a
+    quote request to Yahoo Finance for each shown symbol when the palette is
+    summoned and the last price is at least 60 seconds old.
 
 Out of scope until there is a measured or explicit need: OCR, automatic
 password/secret detection, directory watchers, an app index cache,

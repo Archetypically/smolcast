@@ -20,6 +20,7 @@ use crate::core::config_edit::ConfigEdit;
 use crate::core::file_search::FileHit;
 use crate::core::history::{Limits, Payload};
 use crate::core::motion::{self as timing, Tween};
+use crate::core::tickers::{MAX_CARDS, Quote, QuoteCache};
 use crate::core::update::{Update, Version};
 use crate::core::weather::{City, Forecast};
 use crate::win::clipboard::{
@@ -33,6 +34,7 @@ use crate::win::paste::{
 use crate::win::persistence::LoadedEntry;
 use crate::win::placement::PaletteWindow;
 use crate::win::shell::{IconTarget, LaunchError, ScanOutcome};
+use crate::win::tickers::{TickerError, TickerRequest};
 use crate::win::update::CheckOutcome;
 use crate::win::weather::WeatherRequest;
 
@@ -41,7 +43,7 @@ use super::clipboard_view::{ClipboardView, PasteRequest};
 use super::effect::Effect;
 use super::emoji_view::EmojiView;
 use super::file_view::{FileAction, FileView};
-use super::launcher::{Launcher, LauncherStores};
+use super::launcher::{Launcher, LauncherStores, RootCard};
 use super::motion;
 use super::notice::{Notice, NoticeStore, Severity, op};
 use super::report_view::ReportView;
@@ -49,6 +51,7 @@ use super::script_view::ScriptView;
 use super::settings_view::{SettingsView, UpdateAction as SettingsUpdateAction};
 use super::snippet_view::SnippetView;
 use super::theme;
+use super::ticker_cards::TickerCards;
 use super::weather_view::WeatherView;
 
 /// Typed application events produced by window/background components (§1.2).
@@ -147,6 +150,12 @@ pub enum AppEvent {
     CitiesFound {
         generation: u64,
         result: Result<Vec<City>, String>,
+    },
+    /// Yahoo Finance answered a stock quote request, or why it did not (§18).
+    TickerReady {
+        generation: u64,
+        symbol: String,
+        result: Result<Quote, TickerError>,
     },
 }
 
@@ -294,6 +303,7 @@ pub struct AppModel {
     scripts: ScriptView,
     files: FileView,
     weather: WeatherView,
+    tickers: TickerCards,
     paste: PasteState,
     next_request_id: u64,
     /// Cancel flag of the most recent finisher; a new summon sets it.
@@ -384,6 +394,7 @@ impl AppModel {
             scripts: ScriptView::new(&config.scripts, &config.settings.summon_hotkey),
             files: FileView::new(),
             weather: WeatherView::new(config.weather.as_ref()),
+            tickers: TickerCards::new(&config.settings.tickers),
             paste: PasteState::Idle,
             next_request_id: 0,
             paste_cancel: None,
@@ -411,7 +422,7 @@ impl AppModel {
             config,
         };
         model.set_palette_size(palette_size);
-        model.sync_weather_card();
+        model.sync_root_cards();
         let settings = &model.config.settings;
         model
             .launcher
@@ -425,10 +436,27 @@ impl AppModel {
         self
     }
 
-    /// The root list leads with the weather card while there is a city.
-    fn sync_weather_card(&mut self) {
-        let card = self.weather.is_on().then_some(Command::Weather);
-        self.launcher.set_card(card);
+    /// Start with the stock quotes kept from the last run (§18).
+    pub fn with_tickers(mut self, cache: Option<QuoteCache>) -> Self {
+        self.tickers.set_cached(cache);
+        self
+    }
+
+    fn max_ticker_cards(&self) -> usize {
+        MAX_CARDS.saturating_sub(usize::from(self.weather.is_on()))
+    }
+
+    /// The root list leads with up to `MAX_CARDS` cards: weather (if set) and
+    /// stock tickers (§17, §18).
+    fn sync_root_cards(&mut self) {
+        let mut cards = Vec::with_capacity(MAX_CARDS);
+        if self.weather.is_on() {
+            cards.push(RootCard::Command(Command::Weather));
+        }
+        for sym in self.tickers.visible_symbols(self.max_ticker_cards()) {
+            cards.push(RootCard::Ticker(sym.clone()));
+        }
+        self.launcher.set_cards(cards);
     }
 
     /// List row counts and the emoji grid follow the window size.
@@ -640,6 +668,8 @@ impl AppModel {
                 .take_edit()
                 .map(|city| Effect::SaveConfig(ConfigEdit::Weather(city))),
         );
+        effects.extend(self.tickers.take_requests().into_iter().map(Effect::Ticker));
+        effects.extend(self.tickers.take_cache().map(Effect::SaveTickers));
         effects.extend(
             self.clipboard
                 .take_store_commands()
@@ -718,6 +748,10 @@ impl AppModel {
 
     pub fn weather_start_failed(&mut self, request: &WeatherRequest, error: &str) {
         self.weather.start_failed(request, error);
+    }
+
+    pub fn ticker_start_failed(&mut self, request: &TickerRequest, error: &str) {
+        self.tickers.start_failed(request, error);
     }
 
     // ---- updates (§13) -----------------------------------------------------------
@@ -909,7 +943,10 @@ impl AppModel {
         let weather_saved = self
             .weather
             .config_accepted(cfg.weather.as_ref(), self.visible);
-        self.sync_weather_card();
+        let max_tickers = self.max_ticker_cards();
+        self.tickers
+            .config_accepted(&cfg.settings.tickers, self.visible, max_tickers);
+        self.sync_root_cards();
         if self.view == View::Weather && self.weather.is_choosing() && !was_choosing {
             // The city was removed: its forecast gives way to an empty search.
             self.close_editor(true);
@@ -1082,6 +1119,13 @@ impl AppModel {
             }
             AppEvent::CitiesFound { generation, result } => {
                 self.weather.on_cities(generation, result);
+            }
+            AppEvent::TickerReady {
+                generation,
+                symbol,
+                result,
+            } => {
+                self.tickers.on_quote(generation, symbol, result);
             }
             AppEvent::UpdateInstalled(result) => self.on_update_installed(result),
         }
@@ -1305,6 +1349,7 @@ impl AppModel {
         // Asks for a forecast only when the last one is stale (§17); the
         // palette shows what it has meanwhile.
         self.weather.on_summon();
+        self.tickers.on_summon(self.max_ticker_cards());
         ctx.send_viewport_cmd(ViewportCommand::Visible(true));
         ctx.send_viewport_cmd(ViewportCommand::Focus);
     }
@@ -1563,12 +1608,70 @@ impl AppModel {
         self.focus_search = true;
     }
 
+    /// Draw the shared root card row (up to `MAX_CARDS`: weather and/or stock
+    /// tickers) above Favorites/Suggestions (§17, §18).
+    fn root_cards_ui(&mut self, ui: &mut egui::Ui) {
+        let cards = self.launcher.cards().to_vec();
+        if cards.is_empty() {
+            return;
+        }
+        let selected = self.launcher.selected_card();
+        let gap = theme::SECTION_GAP;
+        let total = ui.available_width();
+        let has_weather = matches!(cards[0], RootCard::Command(Command::Weather));
+        let widths: Vec<f32> = match cards.len() {
+            1 => vec![total],
+            2 => {
+                let avail = (total - gap).max(0.0);
+                let w0 = if has_weather {
+                    (avail * 0.58).round()
+                } else {
+                    (avail / 2.0).floor()
+                };
+                vec![w0, avail - w0]
+            }
+            _ => {
+                let avail = (total - 2.0 * gap).max(0.0);
+                if has_weather {
+                    let w0 = (avail * 0.46).round();
+                    let rem = avail - w0;
+                    let w1 = (rem / 2.0).floor();
+                    vec![w0, w1, rem - w1]
+                } else {
+                    let w0 = (avail / 3.0).floor();
+                    vec![w0, w0, avail - 2.0 * w0]
+                }
+            }
+        };
+
+        let mut clicked = None;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = gap;
+            for (idx, (card, width)) in cards.iter().zip(widths).enumerate() {
+                let is_selected = selected == Some(idx);
+                let hit = match card {
+                    RootCard::Command(Command::Weather) => {
+                        self.weather.card_in(ui, width, is_selected)
+                    }
+                    RootCard::Command(_) => false,
+                    RootCard::Ticker(symbol) => self.tickers.card(ui, symbol, width, is_selected),
+                };
+                if hit {
+                    clicked = Some(idx);
+                }
+            }
+        });
+        if let Some(idx) = clicked {
+            self.launcher.open_card(idx);
+        }
+    }
+
     fn body_ui(&mut self, ui: &mut egui::Ui, paste_enabled: bool) {
         if self.view == View::Root {
             // A calculation leads with its answer card, as in Raycast.
             self.launcher.refresh(&self.search);
-            if self.launcher.shows_card() && self.weather.card(ui, self.launcher.card_selected()) {
-                self.launcher.open_card();
+            if self.launcher.shows_cards() {
+                self.root_cards_ui(ui);
             }
             let section = if self.launcher.has_answer() {
                 "Calculator"
@@ -1741,6 +1844,7 @@ impl AppModel {
                         ui,
                         recording,
                         city,
+                        &self.tickers,
                         update_status,
                         available_update,
                         installed_apps,
@@ -1749,6 +1853,9 @@ impl AppModel {
                         ui.label(RichText::new(hint).weak().small());
                     }
                 });
+                if let Some(symbol) = self.settings.take_check_ticker() {
+                    self.tickers.check_symbol(&symbol);
+                }
                 if self.settings.take_record_request() {
                     self.recording = true;
                     self.record_target = RecordTarget::Settings;

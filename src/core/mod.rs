@@ -26,6 +26,7 @@ pub mod script_file;
 pub mod setup;
 pub mod snippet;
 pub mod snippet_expand;
+pub mod tickers;
 pub mod update;
 pub mod usage;
 pub mod weather;

@@ -75,6 +75,13 @@ pub struct IconRequest {
     pub size: u32,
 }
 
+/// One card in the root card area above Favorites/Suggestions (§17, §18).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RootCard {
+    Command(Command),
+    Ticker(String),
+}
+
 /// The launcher's state loaded from disk at startup.
 pub struct LauncherStores {
     pub usage: Stored<Usage>,
@@ -153,10 +160,12 @@ pub struct Launcher {
     /// The calculator's answer for the query; when present it is row 0,
     /// above the ranked apps.
     answer: Option<Answer>,
-    /// The command the card over the empty list opens, while there is one
-    /// (§17). The model draws the card; here it is row 0 of an empty query.
-    card: Option<Command>,
-    /// The query is empty, so favorites and the card show.
+    /// Cards over the empty root list (weather and/or stock tickers, up to
+    /// `MAX_CARDS`; §17, §18). Row 0 of an empty query selects among them.
+    cards: Vec<RootCard>,
+    /// Which card in `cards` is highlighted when row 0 is selected.
+    card_index: usize,
+    /// The query is empty, so favorites and the cards show.
     query_empty: bool,
     /// Select the first entry once the list is ranked: a summon or a new
     /// query. The card above it waits for Up, so Enter still does what it
@@ -238,7 +247,8 @@ impl Launcher {
             icons: RequestCache::new(ICON_CACHE_CAP),
             rows: MEDIUM_ROWS,
             answer: None,
-            card: None,
+            cards: Vec::new(),
+            card_index: 0,
             query_empty: true,
             select_first: true,
             paste_answer: None,
@@ -441,28 +451,42 @@ impl Launcher {
         self.set_query.take()
     }
 
-    /// Put a card that opens `command` over the empty list, or take it away.
+    /// Set the cards over the empty list (weather and/or stock tickers).
     /// The selection stays on the entry it was on.
-    pub fn set_card(&mut self, command: Option<Command>) {
+    pub fn set_cards(&mut self, cards: Vec<RootCard>) {
         let before = self.lead_rows();
-        self.card = command;
+        self.cards = cards;
+        if self.cards.is_empty() {
+            self.card_index = 0;
+        } else {
+            self.card_index = self.card_index.min(self.cards.len() - 1);
+        }
         self.cursor.selected = (self.cursor.selected + self.lead_rows()).saturating_sub(before);
     }
 
-    /// Whether the card shows for the current query.
-    pub fn shows_card(&self) -> bool {
-        self.card.is_some() && self.query_empty
+    /// Whether the card row shows for the current query.
+    pub fn shows_cards(&self) -> bool {
+        !self.cards.is_empty() && self.query_empty
     }
 
-    pub fn card_selected(&self) -> bool {
-        self.shows_card() && self.cursor.selected == 0
+    pub fn cards(&self) -> &[RootCard] {
+        &self.cards
     }
 
-    /// The card was clicked.
-    pub fn open_card(&mut self) {
-        self.cursor.selected = 0;
-        self.confirming = None;
-        self.commit(0);
+    /// The index of the selected card in `cards()`, if the card row is selected.
+    pub fn selected_card(&self) -> Option<usize> {
+        (self.shows_cards() && self.cursor.selected == 0)
+            .then_some(self.card_index.min(self.cards.len().saturating_sub(1)))
+    }
+
+    /// Card `index` was clicked.
+    pub fn open_card(&mut self, index: usize) {
+        if index < self.cards.len() {
+            self.card_index = index;
+            self.cursor.selected = 0;
+            self.confirming = None;
+            self.commit(0);
+        }
     }
 
     pub fn set_palette_size(&mut self, size: PaletteSize) {
@@ -572,6 +596,7 @@ impl Launcher {
     /// Selection returns to the top on every show.
     pub fn reset_view(&mut self) {
         self.cursor.reset();
+        self.card_index = 0;
         self.select_first = true;
         self.ranked_for = None;
         self.confirming = None;
@@ -1004,8 +1029,12 @@ impl Launcher {
         if self.answer.is_some() && self.cursor.selected == 0 {
             return "Paste Answer";
         }
-        if self.card_selected() {
-            return "Open Command";
+        if let Some(index) = self.selected_card() {
+            return match self.cards.get(index) {
+                Some(RootCard::Command(_)) => "Open Command",
+                Some(RootCard::Ticker(_)) => "Open in Browser",
+                None => "Open",
+            };
         }
         match self.fallback_at(self.cursor.selected) {
             Some(Fallback::Web(_)) => return "Search Web",
@@ -1043,6 +1072,20 @@ impl Launcher {
         });
         let count = self.row_count();
         self.cursor.step(count, down, up);
+        if self.selected_card().is_some() && self.cards.len() > 1 {
+            let (left, right) = ui.input_mut(|i| {
+                (
+                    i.consume_key(Modifiers::NONE, Key::ArrowLeft),
+                    i.consume_key(Modifiers::NONE, Key::ArrowRight),
+                )
+            });
+            if left {
+                self.card_index = self.card_index.saturating_sub(1);
+            }
+            if right && self.card_index + 1 < self.cards.len() {
+                self.card_index += 1;
+            }
+        }
         if down || up {
             self.confirming = None;
         }
@@ -1085,10 +1128,10 @@ impl Launcher {
         }
     }
 
-    /// 1 when a card occupies row 0: the calculator's answer, or for an
-    /// empty query the one set by `set_card`.
+    /// 1 when a card row occupies row 0: the calculator's answer, or for an
+    /// empty query the cards set by `set_cards`.
     fn lead_rows(&self) -> usize {
-        usize::from(self.answer.is_some() || self.shows_card())
+        usize::from(self.answer.is_some() || self.shows_cards())
     }
 
     fn row_count(&self) -> usize {
@@ -1108,11 +1151,12 @@ impl Launcher {
             if self.ranked_for.is_some() {
                 // The query changed (not just the index): start from the top.
                 self.cursor.reset();
+                self.card_index = 0;
                 self.select_first = true;
                 self.confirming = None;
             }
             self.rank_now(query);
-            if std::mem::take(&mut self.select_first) && self.shows_card() {
+            if std::mem::take(&mut self.select_first) && self.shows_cards() {
                 self.cursor.selected = 1;
             }
         }
@@ -1220,7 +1264,7 @@ impl Launcher {
         let taken = if self.answer.is_some() {
             CARD_ROWS
         } else {
-            usize::from(self.shows_card()) * list::ROOT_CARD_ROWS
+            usize::from(self.shows_cards()) * list::ROOT_CARD_ROWS
                 + usize::from(split || fallback_header)
         };
         let list_rows = self.rows.saturating_sub(taken).max(1);
@@ -1433,8 +1477,15 @@ impl Launcher {
             self.paste_answer = Some(answer.result.clone());
             return;
         }
-        if row == 0 && self.shows_card() {
-            self.open_command = self.card;
+        if row == 0 && self.shows_cards() {
+            if let Some(card) = self.cards.get(self.card_index) {
+                match card {
+                    RootCard::Command(cmd) => self.open_command = Some(*cmd),
+                    RootCard::Ticker(symbol) => {
+                        self.open_url = Some(crate::core::tickers::quote_page_url(symbol));
+                    }
+                }
+            }
             return;
         }
         match self.fallback_at(row) {

@@ -20,5 +20,6 @@ pub mod setup_host;
 pub mod setup_view;
 pub mod snippet_view;
 pub mod theme;
+pub mod ticker_cards;
 pub mod weather_icon;
 pub mod weather_view;

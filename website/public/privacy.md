@@ -1,24 +1,25 @@
 # smolcast collects nothing.
 
-Your stuff stays on your PC. The app makes one request a day, an update check you can switch off. It asks for weather only if you add a city. This site uses Google Analytics to count visits.
+Your stuff stays on your PC. The app makes one request a day, an update check you can switch off. It asks for weather or stock prices only if you add a city or a ticker. This site uses Google Analytics to count visits.
 
 Updated 30 Dec 2026.
 
 - **0** Accounts, trackers, telemetry or crash reports sent
-- **1** Request a day: the update check, with an off switch. Weather is off until you add a city
+- **1** Request a day: the update check, with an off switch. Weather and tickers are off until you add one
 - **0** Analytics on the app (the website uses Google Analytics)
 
 ## A few files and a folder, all yours
 
 Everything lives in your own Windows profile. Delete the two `smolcast` folders and it’s gone.
 
-- `%APPDATA%\smolcast\config.toml`: Your settings, scripts, snippets, quicklinks and weather city
+- `%APPDATA%\smolcast\config.toml`: Your settings, scripts, snippets, quicklinks, stock tickers and weather city
 - `%APPDATA%\smolcast\favorites.json`: The results you pinned
 - `%APPDATA%\smolcast\hidden.json`: The results you hid
 - `%LOCALAPPDATA%\smolcast\usage.json`: What you open and when, so results rank well
 - `%LOCALAPPDATA%\smolcast\clipboard\`: smolcast’s own clipboard history, encrypted (below)
 - `%LOCALAPPDATA%\smolcast\update.json`: When it last checked, and any version you skipped
 - `%LOCALAPPDATA%\smolcast\weather.json`: Only with a city: its last forecast. Removing the city deletes it
+- `%LOCALAPPDATA%\smolcast\tickers.json`: Only with tickers: their last quotes. Removing the last ticker deletes it
 - `%LOCALAPPDATA%\smolcast\crash.log`: Only after a crash: the version, Windows build and error. Kept small, never sent
 
 That crash log is the only log. When something fails, the notice names the operation and an error code, never what you copied or typed.
@@ -40,6 +41,14 @@ Off until you add a city
 Searching for a city sends what you typed to `open-meteo.com` when you press Enter. Once you add one, opening the palette asks for its forecast if the last one is 15 minutes old. That sends the city’s coordinates and smolcast’s version. smolcast never looks up where you are. Open-Meteo sees your IP and keeps request logs for 90 days ([Open-Meteo’s terms and privacy](https://open-meteo.com/en/terms)).
 
 Off switch: **Remove City** in the Weather view.
+
+### Stock tickers
+
+Off until you add a symbol
+
+Adding a symbol in settings checks it against Yahoo Finance (`query1.finance.yahoo.com`, falling back to `query2.finance.yahoo.com`). Once saved, opening the palette asks Yahoo Finance for each shown symbol’s price when the last quote is over 60 seconds old. That sends the symbols you follow, smolcast’s version and your IP address ([Yahoo’s privacy policy](https://legal.yahoo.com/us/en/yahoo/privacy/index.html)). Nothing runs while the palette is hidden.
+
+Off switch: remove every ticker in **Settings > General > Stock tickers**.
 
 ### Only when you ask
 

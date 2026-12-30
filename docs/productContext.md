@@ -25,8 +25,8 @@ those natively, in one small executable that is idle when hidden.
   typing works from the first frame. Reduced motion keeps only fades.
 - **Private.** Clipboard contents, file searches and script text never leave
   the device or enter logs. The only request smolcast makes on its own is the
-  daily update check, which can be turned off. Weather is off until the user
-  adds a city.
+  daily update check, which can be turned off. Weather and stock tickers are
+  off until you add a city or a symbol.
 
 ## What each feature does for the user
 
@@ -44,7 +44,8 @@ those natively, in one small executable that is idle when hidden.
 | Scripts | Quick access to script files on disk. "Track Script File" picks a file (with optional saved arguments and a hotkey); its type picks the program. "Manage Scripts" runs (Enter), runs with extra typed arguments (Tab), edits and untracks them; tracked scripts also appear in the root search. Stored in `config.toml`, comments preserved; untracking never touches the file. |
 | Snippets | Saved text searched by name or keyword and pasted; created and edited in the palette. |
 | Weather | "Weather" asks for a city the first time (Enter searches, Enter again adds it), then shows now, the next 8 hours and 5 days. Left and Right move through the hours; Ctrl+U switches °F and °C; Enter changes the city; Shift+Delete removes it, which turns weather off. While a city is set, a card with the current weather leads the empty root list; Up reaches it from the first entry. |
-| Settings | "smolcast settings" edits hotkey, startup, update checks, window and text size, reduced motion, keep-state time, web search engine, and clipboard options, preserving hand-written comments in `config.toml`. |
+| Stock tickers | Symbols added in Settings (`tickers` in `[settings]`) appear as cards over the empty root list, sharing up to 3 card slots with Weather. Each shows the symbol, price, today's change and age when over a minute old; Up reaches the card row, Left and Right move between cards, and Enter or click opens the stock's Yahoo Finance page in your browser. |
+| Settings | "smolcast settings" edits hotkey, startup, update checks, stock tickers, window and text size, reduced motion, keep-state time, web search engine, and clipboard options, preserving hand-written comments in `config.toml`. |
 | About | "About smolcast" (also found as "Credits") shows the version, the author, and what smolcast is built with. |
 
 ## Where user data lives
@@ -60,3 +61,5 @@ those natively, in one small executable that is idle when hidden.
   a skipped version.
 - `%LOCALAPPDATA%\smolcast\weather.json`: the last forecast, while a city is
   set.
+- `%LOCALAPPDATA%\smolcast\tickers.json`: the last stock quotes, while any
+  ticker is set.

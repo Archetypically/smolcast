@@ -26,23 +26,11 @@ still serves the pre-rewrite objects (see Next, 2).
 
 ## Launcher commands, files and updates (2026-10-22), on main, unverified
 
-Never run on Windows. System commands (§6.5), quicklinks (§10.7, 021),
-file search (§6.6, 020; the user chose a fallback row over omnisearch),
-the fallback section (022), self-update (§13, 019; unsigned, user: plumbing
-first) and icon-font glyphs (023). New imports winhttp, powrprof, propsys
-(all system DLLs). Checks are under Pending Windows checks.
+Never run on Windows. System commands (§6.5), quicklinks (§10.7, 021), file search (§6.6, 020; fallback row over omnisearch), fallback section (022), self-update (§13, 019; unsigned, plumbing first), icon-font glyphs (023). New imports: winhttp, powrprof, propsys. Checks under Pending Windows checks.
 
 ## Tracked scripts (2026-10-23), on main, unverified
 
-Decision 032, plan §10.2–10.3: scripts are tracked files (`path`, saved
-`args`, hotkey) resolved by extension at index time; Manage Scripts runs,
-runs with typed arguments (Tab), edits and untracks; Track Script File
-uses the Open dialog. Unit tests for `core::script_file` parsing only (the
-user's one-time exception). Linted for the GNU target. Windows check: the
-dialog stays in front and the palette does not dismiss while it is up;
-focus returns to the form; `.ps1`, `.cmd` and `.py` with spaces and
-Unicode in the path run in the file's folder; a `.cmd` given `a&b` gets
-it as one argument; a recorded hotkey registers on save; Enter on a row
+Decision 032, plan §10.2–10.3: scripts are tracked files (`path`, saved `args`, hotkey) resolved by extension at index time; Manage Scripts runs, runs with typed args (Tab), edits and untracks; Track Script File uses Open dialog. Unit tests for `core::script_file` parsing only; linted for GNU. Windows check: dialog stays in front without dismissing palette; focus returns to form; `.ps1`, `.cmd`, `.py` with spaces/Unicode run in file's folder; `.cmd` given `a&b` gets it as one arg; recorded hotkey registers on save; Enter on a row
 hides the palette after the spawn.
 
 ## First-run setup and portable zip (2026-12-21), CI-verified only
@@ -143,10 +131,9 @@ with the homepage; awesome-list PRs (Windows apps, Rust GUI); Show HN,
 r/Windows, r/rust, Product Hunt linking the site; the GitHub repo's website
 field; a link from evanlee.engineer; a note to Tinycast's author.
 
-## Full-repo review (2026-10-23), on main, unverified
+## Comparison facts in Jsonnet (2026-11-02), on main, not deployed
 
-Fixes in PR #17. Windows check: script hotkey with the palette open, paste from
-a password manager is not captured, Reveal and Edit Config still open.
+Decision 043: comparison facts live in `website/scripts/compare.jsonnet` (`scripts/compare.py` renders via Jsonnet binding, `task web:compare`). Full-repo review (PR #17): Windows check script hotkey with palette open, password manager paste not captured, Reveal/Edit Config open.
 
 ## Crash log, Report a Bug, review leftovers (2026-10-23), unverified
 
@@ -313,6 +300,20 @@ multi-line via `ClipboardThread::SetTextSync` + Ctrl+V; never runs in terminals,
 password managers, password fields or smolcast. Windows check: `;sig` expands in
 Notepad, Chrome/Edge, VS Code, Slack/Discord; clipboard untouched for single-line;
 paste/Backspace/Ctrl+Z/recursion suppressed; 0% CPU when idle; off stops watcher.
+
+## Stock tickers (2026-12-30), CI-verified only
+
+Decision 049, plan §18, issue #45: `tickers` in `[settings]` (up to 3 symbols,
+edited under Settings > General) shows compact price cards over the empty root
+list, sharing up to 3 card slots with Weather. Off, with no request, until a
+symbol is added. Quotes come from Yahoo Finance `v8/finance/chart` (`query1`,
+then `query2`) with `smolcast/<version>`, refreshed on summon past 60 s and
+cached in `tickers.json` (deleted when the last ticker is removed). Up reaches
+the card row, Left/Right moves between cards, Enter/click opens Yahoo Finance
+in the browser. `tests/tickers.rs` runs from seeded quotes on CI (`ticker-screens`).
+Windows check: 1–3 tickers with and without Weather in light, dark, high contrast
+and every theme; unknown symbol warning in Settings; offline/rate-limited stale
+age display; idle CPU 0 with tickers set.
 
 ## Pending Windows checks
 

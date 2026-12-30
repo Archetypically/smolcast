@@ -151,6 +151,11 @@ fn main() -> eframe::Result {
         .weather
         .as_ref()
         .and_then(|_| persistence::load_forecast(&paths.weather));
+    // The last stock quotes show at once on the first summon (plan §18). With
+    // no tickers configured nothing is read.
+    let ticker_cache = (!config.settings.tickers.is_empty())
+        .then(|| persistence::load_tickers(&paths.tickers))
+        .flatten();
     if crash_log::take_unseen(&paths.crash_log) {
         startup_notices.push(Notice::new(
             Severity::Warning,
@@ -229,7 +234,8 @@ fn main() -> eframe::Result {
                 mica,
                 report,
             )
-            .with_forecast(forecast);
+            .with_forecast(forecast)
+            .with_tickers(ticker_cache);
             let app = EframeApp::build(
                 cc,
                 model,

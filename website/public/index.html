@@ -174,7 +174,7 @@
                 "name": "Does smolcast collect any data?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "No. There is no telemetry and no account. The only request it makes on its own is a daily check of its GitHub releases, which sends nothing beyond its version, and you can turn it off with check_for_updates. Weather is off until you add a city; then opening the palette asks Open-Meteo for that city's forecast."
+                  "text": "No. There is no telemetry and no account. The only request it makes on its own is a daily check of its GitHub releases, which sends nothing beyond its version, and you can turn it off with check_for_updates. Weather and stock tickers are off until you add a city or a symbol; then opening the palette asks Open-Meteo for that city's forecast or Yahoo Finance for the symbols you follow."
                 }
               },
               {
@@ -835,8 +835,8 @@
             <code>check_for_updates</code>.
           </p>
           <p>
-            Weather is off until you add a city. Then opening the palette asks Open-Meteo for that city’s forecast, and
-            removing the city stops it.
+            Weather and stock tickers are off until you add a city or a symbol. Then opening the palette asks Open-Meteo
+            for that city’s forecast or Yahoo Finance for the symbols you follow, and removing them stops it.
           </p>
           <p>
             Web searches and quicklinks open in your browser only when you choose them, and file search uses the Windows
@@ -984,8 +984,9 @@ task build-release</code></pre>
             <p>
               No. There is no telemetry and no account. The only request it makes on its own is a daily check of its
               GitHub releases, which sends nothing beyond its version, and you can turn it off with
-              <code>check_for_updates</code>. Weather is off until you add a city; then opening the palette asks
-              Open-Meteo for that city’s forecast. <a href="/privacy">Read the privacy policy</a>.
+              <code>check_for_updates</code>. Weather and stock tickers are off until you add a city or a symbol; then
+              opening the palette asks Open-Meteo for that city’s forecast or Yahoo Finance for the symbols you follow.
+              <a href="/privacy">Read the privacy policy</a>.
             </p>
           </div>
           <div>

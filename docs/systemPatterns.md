@@ -2120,3 +2120,47 @@ decision 029) starts from a seeded city and forecast, so it needs no network:
 it opens the forecast from the card, changes the unit, removes the city, and
 checks the config and `weather.json` each time. It saves pictures of each
 state in both modes to `weather-screens/` (CI artifact `weather-screens`).
+
+## 18. Stock tickers (2026-12-30, decision 049)
+
+Off until the user adds a symbol. The list is `tickers` in `[settings]`
+(§10.2, optional, default empty, up to 3 symbols); there is no other switch.
+Without any symbol no price request is made and `tickers.json` does not exist.
+
+Requests. `win/tickers.rs` starts one short-lived thread per symbol request,
+which sends a GET through `win/http.rs` (body capped at 256 KiB, user agent
+`smolcast/<version>`) to Yahoo Finance's `v8/finance/chart/<symbol>?range=1d&interval=1d`
+on `query1.finance.yahoo.com` with fallback to `query2.finance.yahoo.com` on
+transport or non-404 errors, and delivers `AppEvent::TickerReady` with the
+request's `generation`. URL building and JSON parsing are isolated in
+`core::tickers` so the provider can be swapped without touching the UI.
+
+`AppModel::show` is the only automatic trigger (`TickerCards::on_summon`): it
+asks for each visible symbol whose last quote is at least 60 seconds old and
+last attempt at least 60 seconds old (`core::tickers::due`), skipping symbols
+already known to be invalid. Adding a symbol in Settings immediately checks it
+so unknown symbols report "Unknown symbol" in Settings. Nothing runs while the
+palette is hidden.
+
+State. The newest quotes are kept in memory and, through the state writer
+(§10.5), in `%LOCALAPPDATA%\smolcast\tickers.json`, so they show at once after
+a restart. Removing the last ticker deletes `tickers.json` and stops all
+requests. A failed or rate-limited request keeps the last quote on screen with
+its age and never blocks or delays the palette.
+
+Root cards. `Launcher::set_cards` places up to 3 cards (`core::tickers::MAX_CARDS`)
+in a single horizontal row over the empty root list (weather first when set,
+then up to `3 - has_weather` tickers), taking `list::ROOT_CARD_ROWS` (2 rows)
+so the window keeps its height. Summon still selects the first list entry below
+the card row; Up reaches row 0, Left and Right move between cards, and Enter or
+click on a ticker card opens `https://finance.yahoo.com/quote/<symbol>` in the
+default browser and dismisses the palette.
+
+Verification. `core::tickers` unit tests cover symbol normalization/validation,
+Yahoo chart JSON parsing (including fallback from `chartPreviousClose` and
+`Not Found` detection), freshness/retry windows, and price/change formatting.
+`tests/tickers.rs` (ignored, same opt-in as `tests/weather.rs`) starts from
+seeded quotes in `tickers.json` (no network) and verifies that tickers stay off
+with no `tickers.json` when unconfigured (and delete a leftover `tickers.json`),
+3-ticker and weather+ticker shared card rows, solo card layout, and keyboard
+selection across cards (Up/Right), saving pictures to `ticker-screens/`.

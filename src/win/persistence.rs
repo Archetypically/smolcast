@@ -31,6 +31,7 @@ use crate::app::notice::{Notice, Severity, op};
 use crate::core::favorites::Favorites;
 use crate::core::hidden::Hidden;
 use crate::core::history::{Payload, decode_record};
+use crate::core::tickers::QuoteCache;
 use crate::core::usage::Usage;
 use crate::core::weather::Forecast;
 use crate::win::{known_folder, wide_path};
@@ -60,6 +61,8 @@ pub struct StatePaths {
     pub update_state: PathBuf,
     /// `%LOCALAPPDATA%\smolcast\weather.json`: the last forecast (§17).
     pub weather: PathBuf,
+    /// `%LOCALAPPDATA%\smolcast\tickers.json`: the last stock quotes (§18).
+    pub tickers: PathBuf,
     /// `%LOCALAPPDATA%\smolcast\crash.log`: panics, newest last (§14).
     pub crash_log: PathBuf,
 }
@@ -76,6 +79,7 @@ impl StatePaths {
             clipboard_dir: local.join("clipboard"),
             update_state: local.join("update.json"),
             weather: local.join("weather.json"),
+            tickers: local.join("tickers.json"),
             crash_log: local.join("crash.log"),
         })
     }
@@ -249,6 +253,12 @@ pub fn load_forecast(path: &Path) -> Option<Forecast> {
     serde_json::from_slice(&fs::read(path).ok()?).ok()
 }
 
+/// The last stock quotes, or `None` when there is none to read. It is a cache:
+/// the next summon asks again.
+pub fn load_tickers(path: &Path) -> Option<QuoteCache> {
+    serde_json::from_slice(&fs::read(path).ok()?).ok()
+}
+
 /// Missing means empty and writable. A file that does not decode is renamed
 /// to `<stem>.corrupt-<unix_ms>.json` and replaced by empty state. A file
 /// that cannot be read (locked, access denied) or moved aside is never
@@ -366,6 +376,8 @@ enum WriterCommand {
     Hidden(Vec<u8>),
     /// The last forecast to keep, or `None` to delete the file.
     Forecast(Option<Vec<u8>>),
+    /// The last stock quotes to keep, or `None` to delete the file.
+    Tickers(Option<Vec<u8>>),
     Clipboard(ClipboardStoreCommand),
     Shutdown,
 }
@@ -409,6 +421,11 @@ impl StateWriter {
         let _ = self.tx.send(WriterCommand::Forecast(bytes));
     }
 
+    /// Keep the last stock quotes, or forget them with `None` (§18).
+    pub fn save_tickers(&self, bytes: Option<Vec<u8>>) {
+        let _ = self.tx.send(WriterCommand::Tickers(bytes));
+    }
+
     pub fn clipboard(&self, command: ClipboardStoreCommand) {
         let _ = self.tx.send(WriterCommand::Clipboard(command));
     }
@@ -439,12 +456,14 @@ fn writer_main(rx: Receiver<WriterCommand>, paths: StatePaths, wake: Wake) {
         favorites: favorites_path,
         hidden: hidden_path,
         weather: weather_path,
+        tickers: tickers_path,
         ..
     } = paths;
     remove_stale_temps(&usage_path);
     remove_stale_temps(&favorites_path);
     remove_stale_temps(&hidden_path);
     remove_stale_temps(&weather_path);
+    remove_stale_temps(&tickers_path);
     let mut written_generation = 0u64;
     while let Ok(first) = rx.recv() {
         let mut newest: Option<(u64, Vec<u8>)> = None;
@@ -466,6 +485,12 @@ fn writer_main(rx: Receiver<WriterCommand>, paths: StatePaths, wake: Wake) {
                 }
                 WriterCommand::Forecast(None) => {
                     let _ = fs::remove_file(&weather_path);
+                }
+                WriterCommand::Tickers(Some(bytes)) => {
+                    let _ = atomic_write(&tickers_path, &bytes);
+                }
+                WriterCommand::Tickers(None) => {
+                    let _ = fs::remove_file(&tickers_path);
                 }
                 // Clipboard operations are not coalesced: each runs in order.
                 WriterCommand::Clipboard(command) => {
