@@ -1,23 +1,24 @@
 # smolcast collects nothing.
 
-Your stuff stays on your PC. The app makes one request a day, an update check you can switch off. This site uses Google Analytics to count visits.
+Your stuff stays on your PC. The app makes one request a day, an update check you can switch off. It asks for weather only if you add a city. This site uses Google Analytics to count visits.
 
-Updated 23 Oct 2026.
+Updated 29 Dec 2026.
 
 - **0** Accounts, trackers, telemetry or crash reports sent
-- **1** Request a day: the update check, with an off switch
+- **1** Request a day: the update check, with an off switch. Weather is off until you add a city
 - **0** Analytics on the app (the website uses Google Analytics)
 
-## Five files and a folder, all yours
+## A few files and a folder, all yours
 
 Everything lives in your own Windows profile. Delete the two `smolcast` folders and it’s gone.
 
-- `%APPDATA%\smolcast\config.toml`: Your settings, scripts, snippets and quicklinks
+- `%APPDATA%\smolcast\config.toml`: Your settings, scripts, snippets, quicklinks and weather city
 - `%APPDATA%\smolcast\favorites.json`: The results you pinned
 - `%APPDATA%\smolcast\hidden.json`: The results you hid
 - `%LOCALAPPDATA%\smolcast\usage.json`: What you open and when, so results rank well
 - `%LOCALAPPDATA%\smolcast\clipboard\`: smolcast’s own clipboard history, encrypted (below)
 - `%LOCALAPPDATA%\smolcast\update.json`: When it last checked, and any version you skipped
+- `%LOCALAPPDATA%\smolcast\weather.json`: Only with a city: its last forecast. Removing the city deletes it
 - `%LOCALAPPDATA%\smolcast\crash.log`: Only after a crash: the version, Windows build and error. Kept small, never sent
 
 That crash log is the only log. When something fails, the notice names the operation and an error code, never what you copied or typed.
@@ -31,6 +32,14 @@ Automatic, once a day
 Asks `api.github.com` for smolcast’s latest release. It sends smolcast’s version and nothing about you. GitHub sees your IP, as with any visit ([GitHub’s privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement)). Updates install only when you say so.
 
 Off switch: **Check GitHub for a new version once a day** in settings, or `check_for_updates = false`.
+
+### Weather
+
+Off until you add a city
+
+Searching for a city sends what you typed to `open-meteo.com` when you press Enter. Once you add one, opening the palette asks for its forecast if the last one is 15 minutes old. That sends the city’s coordinates and smolcast’s version. smolcast never looks up where you are. Open-Meteo sees your IP and keeps request logs for 90 days ([Open-Meteo’s terms and privacy](https://open-meteo.com/en/terms)).
+
+Off switch: **Remove City** in the Weather view.
 
 ### Only when you ask
 
@@ -61,7 +70,7 @@ Cloudflare Pages serves the site, so Cloudflare handles each request, including 
 
 ## Changes and contact
 
-Last updated 23 October 2026. Every earlier version is in [the project’s history](https://github.com/Archetypically/smolcast/commits/main/website/public/privacy.html), and since smolcast is open source, you can check all of this against [its code](https://github.com/Archetypically/smolcast).
+Last updated 29 December 2026. Every earlier version is in [the project’s history](https://github.com/Archetypically/smolcast/commits/main/website/public/privacy.html), and since smolcast is open source, you can check all of this against [its code](https://github.com/Archetypically/smolcast).
 
 Questions? Open an issue on [GitHub](https://github.com/Archetypically/smolcast/issues) or reach Evan Lee through [evanlee.engineer](https://evanlee.engineer).
 

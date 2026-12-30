@@ -383,6 +383,8 @@ src/
     effect.rs             // the model's outbox of host work (§1.2)
     notice.rs             // bounded, content-safe user notices
     file_view.rs          // Search Files view (§6.6)
+    weather_view.rs       // the root card, forecast and city search (§17)
+    weather_icon.rs       // painted weather icons (§17)
   core/
     mod.rs
     app_index.rs          // AppId, IndexedApp, dedup selection
@@ -401,6 +403,7 @@ src/
     quicklink.rs          // {query} expansion and keyword split (§10.7)
     file_search.rs        // Windows Search SQL and result order (§6.6)
     update.rs             // versions, release choice, check schedule (§13)
+    weather.rs            // Open-Meteo URLs and answers, units, wording (§17)
   win/
     mod.rs
     hotkey.rs             // main-thread manager + conflict mapping
@@ -419,6 +422,8 @@ src/
     file_search.rs        // OLE DB session with Windows Search (§6.6)
     http.rs               // WinHTTP GET (§13)
     update.rs             // update worker, download, swap, relaunch (§13)
+    weather.rs            // one thread per Open-Meteo request (§17)
+    region.rs             // Windows' units and clock (§17)
 scripts/
   generate_emoji.py       // maintainer-only deterministic data generator
 ```
@@ -500,7 +505,7 @@ commands are ranked together, and each row's right-hand column names its type
 with applications. Selecting a command opens its view (Clipboard History in
 milestone 3, Emoji in milestone 4); scripts join the root list in milestone 5
 as the `Script` type. In a sub-view, Escape or Backspace on an empty search
-returns to the root. A form with unsaved changes (Settings, the snippet and
+returns to the root (from Weather's Change City, to the forecast). A form with unsaved changes (Settings, the snippet and
 script editors) takes the first Escape and says "Press Esc again to discard";
 the second leaves. Escape at the root hides the palette. Every summon opens
 at the root with an empty search.
@@ -1077,6 +1082,8 @@ Use `directories::BaseDirs`, then join exact product paths:
 - `%LOCALAPPDATA%\\smolcast\\clipboard\\` (DPAPI-encrypted history entries, §7.2).
 - `%LOCALAPPDATA%\\smolcast\\crash.log`, `crash.old.log` and the empty
   `crash.unseen` flag, written only by the panic hook (§14).
+- `%LOCALAPPDATA%\\smolcast\\weather.json`, the last forecast while a city is
+  set (§17).
 
 There is no `index.json` in v1: scan in the
 background on startup and measure before adding a cache/schema.
@@ -1128,6 +1135,13 @@ text = "Best,\nMe"
 [quicklinks.gh]            # optional table (§10.7)
 name = "Search GitHub"
 url = "https://github.com/search?q={query}"
+
+[weather]                  # optional table (§17); absent is off
+city = "Boston"
+region = "Massachusetts, United States" # optional
+latitude = 42.35843
+longitude = -71.05977
+unit = "system"            # optional: "system" (Windows' region) | "celsius" | "fahrenheit"
 ```
 
 Rust shape:
@@ -1139,6 +1153,7 @@ struct ConfigFile {
     scripts: BTreeMap<String, ScriptConfig>,
     snippets: BTreeMap<String, SnippetConfig>, // §10.6
     quicklinks: BTreeMap<String, QuicklinkConfig>, // §10.7
+    weather: Option<WeatherConfig>, // §17
 }
 
 struct Settings {
@@ -1822,6 +1837,7 @@ One exe, two forms. `win/package::is_packaged` (`GetCurrentPackageFullName`,
 cached) tells the GitHub exe from the same exe running inside the Store's
 MSIX. When packaged:
 
+- No request of its own until a weather city is added (§17).
 - No self-update: the host starts no `UpdateWorker`, the root list has no
   "Check for Updates" (`builtin_commands(false)`), and Settings shows "The
   Microsoft Store keeps smolcast up to date" in place of the
@@ -1979,3 +1995,62 @@ installed exe runs and shows the palette, the Start menu shortcut, the
 Uninstall entry, the config and the Run value, then uninstalls through the
 `UninstallString` and checks each is gone. It saves each page's window in the
 light and dark themes to `setup-screens/` (CI artifact `setup-screens`).
+
+## 17. Weather (2026-12-29, decision 046)
+
+Off until the user adds a city. The city is the `[weather]` table (§10.2);
+there is no other switch. Without it no weather request is made and
+`weather.json` does not exist.
+
+Requests. `win/weather.rs` starts one short-lived thread per request, which
+sends one GET through `win/http.rs` (§13's client, body capped at 256 KiB) and
+one event, `ForecastReady` or `CitiesFound`, carrying the request's
+`generation`. Answers to an older generation are dropped. Both go to
+Open-Meteo, whose API needs no key:
+
+- City search: `geocoding-api.open-meteo.com/v1/search` with the typed text,
+  up to 6 results. Sent by Enter, never while typing.
+- Forecast: `api.open-meteo.com/v1/forecast` with the city's coordinates. Asks
+  for the current weather, 48 hours and 7 days, in metric units.
+
+`AppModel::show` is the only automatic trigger (`WeatherView::on_summon`): it
+asks when the last forecast is at least 15 minutes old and the last attempt at
+least 2 minutes old (`core::weather::due`). Adding or changing a city in an
+open palette asks at once; a change that arrives while hidden waits for the
+next summon. Try Again asks after a failure. Nothing runs while hidden.
+
+State. The newest forecast is kept in memory and, through the state writer
+(§10.5), in `weather.json`, so it shows at once after a restart. It is used
+only for the coordinates it was asked for. Removing the city deletes it. A
+failed request keeps the old forecast on screen with its age. Once the current
+reading is an hour old, the forecast's own value for this hour replaces it.
+
+Units. Values stay metric; `core::weather::Units` converts them for display
+(°F with mph, °C with km/h). `unit = "system"` reads Windows' region
+(`win/region.rs`: `iMeasure` and `iTime` under `HKCU\Control Panel\International`,
+again on each summon). Hours are labelled in the city's time, on Windows'
+12- or 24-hour clock, with today's offset from UTC: on the night of a clock
+change, the hours after it read an hour off until the next forecast.
+
+Root card. `Launcher::set_card(Some(Command::Weather))` puts a card over the
+empty root list: row 0 of the selection, but a summon still selects the first
+entry below it, so Enter does what it did without the card. The model draws it
+(`WeatherView::card`) on `list::card`, which the calculator shares. It takes
+two list rows (`list::ROOT_CARD_ROWS`), so the window keeps its height. Enter
+or a click opens the Weather view.
+
+View (`View::Weather`, `app/weather_view.rs`). The city search while there is
+no city or it is being changed, else the forecast: the chosen hour, now and
+the next 8 hours, and 5 days. The search field shows only for the city search.
+Every edit goes through `ConfigEdit::Weather`, so comments survive and the
+view changes only once the config is accepted.
+
+Credit. Open-Meteo's data is CC BY 4.0 and its licence asks for a link beside
+it. "Weather data by Open-Meteo.com" is on the card, the forecast and the city
+search, and opens `https://open-meteo.com/`.
+
+Verification. `tests/weather.rs` (ignored, same opt-in as the smoke test,
+decision 029) starts from a seeded city and forecast, so it needs no network:
+it opens the forecast from the card, changes the unit, removes the city, and
+checks the config and `weather.json` each time. It saves pictures of each
+state in both modes to `weather-screens/` (CI artifact `weather-screens`).
