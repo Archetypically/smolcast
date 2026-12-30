@@ -519,14 +519,21 @@ impl SnippetView {
                 ui.end_row();
 
                 ui.label("Keyword");
-                ui.horizontal(|ui| {
-                    ui.add_enabled(
-                        !saving,
-                        egui::TextEdit::singleline(&mut editor.draft.keyword)
-                            .desired_width(120.0)
-                            .font(egui::TextStyle::Monospace),
-                    );
-                    ui.label(RichText::new("optional, e.g. ;sig").weak().small());
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.add_enabled(
+                            !saving,
+                            egui::TextEdit::singleline(&mut editor.draft.keyword)
+                                .desired_width(120.0)
+                                .font(egui::TextStyle::Monospace),
+                        );
+                        ui.label(RichText::new("optional, e.g. ;sig").weak().small());
+                    });
+                    if let Some(reason) = crate::core::snippet_expand::keyword_ineligible_reason(
+                        &editor.draft.keyword,
+                    ) {
+                        ui.label(RichText::new(reason).weak().small());
+                    }
                 });
                 ui.end_row();
             });

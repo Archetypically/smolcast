@@ -42,7 +42,7 @@ Bold marks where smolcast comes out ahead, and only where the other side publish
 | Default hotkey | `Ctrl`+`Alt`+`Space` | Configurable |
 | **Features** |  |  |
 | Clipboard history | **Built in** (Text and images. Encrypted on disk) (the better pick) | Powerpack |
-| Snippets | **Built in** (Find by name or keyword. No auto-expand) (the better pick) | Powerpack (With text expansion) |
+| Snippets | **Built in** (Palette search + opt-in auto-expand) (the better pick) | Powerpack (With text expansion) |
 | Emoji picker | Built in (Every emoji, in color) | Not listed |
 | File search | Built in (Through Windows Search) | Built in |
 | Calculator | Built in (Units too. Enter pastes) | Built in |
@@ -68,7 +68,7 @@ Bold marks where smolcast comes out ahead, and only where the other side publish
 
 - You’re on a Mac (smolcast isn’t)
 - You want workflows
-- You want snippets that expand as you type
+- You want snippet placeholders like {date}
 
 [Get Alfred](https://www.alfredapp.com/?ref=smolcast)
 
@@ -77,7 +77,7 @@ The free, open-source Mac cousin is Tinycast, and Raycast now has a Windows app:
 ## Coming from Alfred
 
 - Web searchesQuicklinks with `{query}`, typed after a keyword like Alfred’s
-- Snippets`[snippets.<id>]` with a keyword; found in the palette, not expanded as you type
+- Snippets`[snippets.<id>]` with a keyword; found in the palette or expanded as you type (opt-in)
 - Hotkey`Ctrl`+`Alt`+`Space`, the Windows reach of `⌥` `Space`
 
 ## Try smolcast

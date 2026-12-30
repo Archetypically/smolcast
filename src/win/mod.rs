@@ -24,6 +24,7 @@ pub mod region;
 pub mod setup;
 pub mod shell;
 pub mod single_instance;
+pub mod snippet_expand;
 pub mod system;
 pub mod tray;
 pub mod update;

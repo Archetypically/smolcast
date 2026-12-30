@@ -65,6 +65,12 @@ pub enum ClipboardCommand {
         request_id: u64,
         text: String,
     },
+    /// Synchronous text write for background workers (snippet expansion); keeps
+    /// the self-write marker and sequence guard without notifying the UI.
+    SetTextSync {
+        text: String,
+        reply: mpsc::SyncSender<Result<ClipboardWriteReceipt, ClipboardError>>,
+    },
     SetImage {
         request_id: u64,
         image: ImagePayload,
@@ -247,6 +253,15 @@ impl ClipboardThread {
         }
     }
 
+    /// A cloneable, `Send` handle for background workers that need a guarded
+    /// clipboard write (multi-line snippet expansion).
+    pub fn sender(&self) -> ClipboardSender {
+        ClipboardSender {
+            command_tx: self.command_tx.clone(),
+            hwnd_raw: self.hwnd.0 as isize,
+        }
+    }
+
     /// Ordered shutdown: enqueue `Shutdown`, wake, and wait for the thread
     /// until `deadline` (§1.5 step 4).
     pub fn shutdown(mut self, deadline: Instant) {
@@ -267,6 +282,33 @@ impl Drop for ClipboardThread {
     /// `on_exit`), still stop the thread and destroy its message-only window.
     fn drop(&mut self) {
         self.stop_and_join(None);
+    }
+}
+
+/// Cloneable `Send` handle to queue synchronous text writes on the clipboard
+/// worker without touching the UI event loop.
+#[derive(Clone)]
+pub struct ClipboardSender {
+    command_tx: Sender<ClipboardCommand>,
+    hwnd_raw: isize,
+}
+
+impl ClipboardSender {
+    /// Write `text` to the clipboard through the clipboard worker (keeping the
+    /// self-write marker and sequence guard) and wait up to `timeout`.
+    pub fn set_text_sync(
+        &self,
+        text: String,
+        timeout: std::time::Duration,
+    ) -> Result<ClipboardWriteReceipt, ClipboardError> {
+        let (tx, rx) = mpsc::sync_channel(1);
+        self.command_tx
+            .send(ClipboardCommand::SetTextSync { text, reply: tx })
+            .map_err(|_| ClipboardError::new("write clipboard", "clipboard thread stopped"))?;
+        let hwnd = HWND(self.hwnd_raw as *mut core::ffi::c_void);
+        let _ = unsafe { PostMessageW(Some(hwnd), WAKE_COMMAND, WPARAM(0), LPARAM(0)) };
+        rx.recv_timeout(timeout)
+            .map_err(|_| ClipboardError::new("write clipboard", "clipboard write timed out"))?
     }
 }
 
@@ -451,18 +493,14 @@ enum Write {
         request_id: u64,
         text: String,
     },
+    TextSync {
+        text: String,
+        reply: mpsc::SyncSender<Result<ClipboardWriteReceipt, ClipboardError>>,
+    },
     Image {
         request_id: u64,
         image: ImagePayload,
     },
-}
-
-impl Write {
-    fn request_id(&self) -> u64 {
-        match self {
-            Write::Text { request_id, .. } | Write::Image { request_id, .. } => *request_id,
-        }
-    }
 }
 
 /// Loop-owned worker state.
@@ -537,6 +575,9 @@ impl Worker {
             match command {
                 ClipboardCommand::SetText { request_id, text } => {
                     self.queue_write(Write::Text { request_id, text });
+                }
+                ClipboardCommand::SetTextSync { text, reply } => {
+                    self.queue_write(Write::TextSync { text, reply });
                 }
                 ClipboardCommand::SetImage { request_id, image } => {
                     self.queue_write(Write::Image { request_id, image });
@@ -720,16 +761,15 @@ impl Worker {
         }
     }
 
-    /// `Done` covers both a finished write and a terminal failure; both send
-    /// `ClipboardWriteFinished`.
+    /// `Done` covers both a finished write and a terminal failure; UI writes
+    /// send `ClipboardWriteFinished` and sync writes reply on their channel.
     fn try_write(&mut self, write: &Write) -> Attempt {
-        let request_id = write.request_id();
         let guard = match self.open() {
             Open::Retry => return Attempt::Busy,
             Open::Held(guard) => guard,
             Open::Failed => {
-                self.finish_write(
-                    request_id,
+                self.complete_write(
+                    write,
                     Err(ClipboardError::new(
                         "write clipboard",
                         "the clipboard stayed busy; try again",
@@ -746,8 +786,19 @@ impl Worker {
             self.self_write_sequence = Some(sequence);
             ClipboardWriteReceipt { sequence }
         });
-        self.finish_write(request_id, result);
+        self.complete_write(write, result);
         Attempt::Done
+    }
+
+    fn complete_write(&self, write: &Write, result: Result<ClipboardWriteReceipt, ClipboardError>) {
+        match write {
+            Write::Text { request_id, .. } | Write::Image { request_id, .. } => {
+                self.finish_write(*request_id, result);
+            }
+            Write::TextSync { reply, .. } => {
+                let _ = reply.send(result);
+            }
+        }
     }
 
     fn finish_write(&self, request_id: u64, result: Result<ClipboardWriteReceipt, ClipboardError>) {
@@ -760,7 +811,7 @@ impl Worker {
     /// a failed allocation leaves the user's clipboard as it was.
     fn write_open(&self, write: &Write) -> Result<(), ClipboardError> {
         let blocks = match write {
-            Write::Text { text, .. } => {
+            Write::Text { text, .. } | Write::TextSync { text, .. } => {
                 vec![(CF_UNICODETEXT, Block::copy(&encode_unicode_text(text))?)]
             }
             // Explicit 24-bit CF_DIB for alpha-unaware consumers; CF_DIBV5
@@ -1086,12 +1137,16 @@ fn source_process_path() -> Option<String> {
     window_process_path(fg)
 }
 
-fn window_process_path(hwnd: HWND) -> Option<String> {
+pub(crate) fn window_process_path(hwnd: HWND) -> Option<String> {
     let mut pid = 0u32;
     unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
     if pid == 0 {
         return None;
     }
+    process_path_for_pid(pid)
+}
+
+pub(crate) fn process_path_for_pid(pid: u32) -> Option<String> {
     let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
     struct ProcessHandle(HANDLE);
     impl Drop for ProcessHandle {

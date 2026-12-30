@@ -50,6 +50,7 @@ pub mod op {
     pub const LAUNCHER: &str = "launcher";
     pub const USAGE: &str = "usage";
     pub const SCRIPTS: &str = "scripts";
+    pub const SNIPPETS: &str = "snippets";
     pub const AUTOSTART: &str = "autostart";
     pub const UPDATE: &str = "update";
 }

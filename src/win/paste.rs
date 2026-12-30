@@ -203,6 +203,16 @@ fn finish(dest: &Destination, cancel: &AtomicBool) -> PasteOutcome {
     }
 
     // Step 8: one array, no retry.
+    if send_ctrl_v() {
+        PasteOutcome::Pasted
+    } else {
+        PasteOutcome::InjectionBlocked
+    }
+}
+
+/// Inject a single Ctrl+V chord via `SendInput`. Returns true only when all
+/// four input events were inserted.
+pub(crate) fn send_ctrl_v() -> bool {
     let key = |vk: VIRTUAL_KEY, up: bool| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
@@ -227,9 +237,5 @@ fn finish(dest: &Destination, cancel: &AtomicBool) -> PasteOutcome {
         key(VK_CONTROL, true),
     ];
     let sent = unsafe { SendInput(&inputs, size_of::<INPUT>() as i32) };
-    if sent == inputs.len() as u32 {
-        PasteOutcome::Pasted
-    } else {
-        PasteOutcome::InjectionBlocked
-    }
+    sent == inputs.len() as u32
 }

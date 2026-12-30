@@ -27,7 +27,7 @@ smolcast is a Windows take on [Tinycast](https://github.com/abue-ammar/tinycast)
 - **Clipboard history**: text and images, searchable, with a preview, pasted straight back into the app you came from. Uses Windows clipboard history (Win+V) when it is on, or smolcast's own, encrypted on disk.
 - **Emoji & symbols**: searchable grid of every Unicode 17.0 emoji, in color, plus arrows, math, currency and punctuation symbols, pasted exactly.
 - **Scripts**: track a script file on disk, then run it from the search or its own hotkey, with saved arguments or ones you type for that run.
-- **Snippets**: save text you paste often, find it by name or keyword, and edit it right in the palette.
+- **Snippets**: save text you paste often, find it by name or keyword, edit it right in the palette, or turn on as-you-type keyword expansion in supported apps (off by default, via Windows UI Automation rather than a keyboard hook).
 - **Weather**: add a city and see the current weather at the top of the list, with the next hours and 5 days one Enter away. Forecasts come from Open-Meteo. It is off, and asks for nothing, until you add a city.
 - **Feels native**: a calm look of its own in Raycast's shape, Mica backdrop, rounded corners, light and dark modes with five color themes (Default, Claude, Slate, Sage, Mono), opens on the monitor under your cursor.
 - **Lively, never slow**: the palette settles in, views slide, the selection glides, and nothing waits on an animation. Reduced motion follows Windows' Animation effects setting or your choice.
@@ -81,6 +81,8 @@ Open **smolcast settings** from the palette, or edit `%APPDATA%\smolcast\config.
 | `clipboard_max_entries` | `100` | History length |
 | `clipboard_max_item_bytes` / `clipboard_max_total_bytes` | 8 MiB / 64 MiB | Size limits |
 | `clipboard_ignored_apps` | `[]` | Executable names or paths whose copies smolcast's own clipboard history ignores (for example `["1Password.exe", "KeePassXC.exe"]`) |
+| `snippet_expansion` | `false` | Expand snippet keywords (2–32 ASCII characters, case-sensitive) as you type in supported apps through Windows UI Automation |
+| `snippet_expansion_disabled_apps` | `[]` | Executable names or paths where as-you-type snippet expansion is disabled |
 
 Scripts, snippets, quicklinks and the weather city live in the same file:
 

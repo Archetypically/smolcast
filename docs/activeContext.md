@@ -21,7 +21,7 @@ still serves the pre-rewrite objects (see Next, 2).
 | 3 Clipboard + paste-back | Verified (text, image, persistence). |
 | 4 Emoji | Verified; color glyphs via DirectWrite (decision 006). |
 | 5 Scripts | Implemented. |
-| 6 Snippets, tier 1 | Implemented; Windows checklist pending (§12.6). |
+| 6 Snippets | Tier 1 and Tier 2 (as-you-type via UI Automation, decision 048) implemented; Windows checklist pending (§12.6). |
 | 7 Polish | Placement, click-away, login item, appearance, settings, Raycast look verified in parts; the 2026-10-21 batches are unverified. |
 
 ## Launcher commands, files and updates (2026-10-22), on main, unverified
@@ -143,20 +143,9 @@ with the homepage; awesome-list PRs (Windows apps, Rust GUI); Show HN,
 r/Windows, r/rust, Product Hunt linking the site; the GitHub repo's website
 field; a link from evanlee.engineer; a note to Tinycast's author.
 
-## Comparison facts in Jsonnet (2026-11-02), on main, not deployed
-
-Decision 043: the comparison pages' facts live in
-`website/scripts/compare.jsonnet`; `scripts/compare.py` is the renderer
-only and evaluates it with the Jsonnet Python binding, which
-`task web:compare` now needs. The "alternatives" title pass and the
-8 MB size correction are carried in the Jsonnet data. Verified at the
-switch: the Jsonnet pair renders byte-identical output to the previous
-all-Python generator.
-
 ## Full-repo review (2026-10-23), on main, unverified
 
-Fixes are in `git log` (PR #17). Its deferred items were settled on
-2026-10-23 (below). Windows check: script hotkey with the palette open, paste from
+Fixes in PR #17. Windows check: script hotkey with the palette open, paste from
 a password manager is not captured, Reveal and Edit Config still open.
 
 ## Crash log, Report a Bug, review leftovers (2026-10-23), unverified
@@ -313,6 +302,18 @@ test `ui.rect_contains_pointer(ui.max_rect())` instead of `ui_contains_pointer()
 from ignored apps (with and without clipboard owner) are skipped; Settings picker
 search/toggle/Esc/save; wheel and trackpad scroll Clipboard History and other lists.
 
+## As-you-type snippet expansion (2026-12-30), unverified
+
+Decision 048, plan §10.6, §12.6, issue #51: opt-in (`snippet_expansion = false`,
+`snippet_expansion_disabled_apps`) via Windows UI Automation (`win::snippet_expand`)
+and pure matching/guard (`core::snippet_expand`). Expands 2–32 ASCII keywords
+(case-sensitive, word-boundary for alnum-leading, delimiter-deferred for prefix
+overlaps) in a built-in list of supported apps; single-line via `SendInput`,
+multi-line via `ClipboardThread::SetTextSync` + Ctrl+V; never runs in terminals,
+password managers, password fields or smolcast. Windows check: `;sig` expands in
+Notepad, Chrome/Edge, VS Code, Slack/Discord; clipboard untouched for single-line;
+paste/Backspace/Ctrl+Z/recursion suppressed; 0% CPU when idle; off stops watcher.
+
 ## Pending Windows checks
 
 - Installed programs (decision 027, linted for GNU only): Overwatch and
@@ -421,7 +422,6 @@ search/toggle/Esc/save; wheel and trackpad scroll Clipboard History and other li
 - **Flag font**: Segoe UI Emoji has no flags; a COLR flag-only font (e.g.
   Twemoji, CC-BY/MIT with notice) costs ~1–2 MB. Also rank the Flags group
   above "flag in hole" for the bare query `flag`.
-- **Snippet expansion** tier 2 stays unapproved (decision 009).
 - **User theme files**: built-in themes shipped (decision 041); color-only
   `%APPDATA%\smolcast\themes\<name>.toml` filling a `Palette` pair stays
   a parked idea.
