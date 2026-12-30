@@ -64,6 +64,8 @@ pub struct LaunchRequest {
     pub seq: u64,
     pub app_id: AppId,
     pub spec: LaunchSpec,
+    /// Run it as administrator, behind Windows' own prompt (§6.7).
+    pub elevated: bool,
 }
 
 /// An icon the host should extract.
@@ -388,6 +390,8 @@ impl Launcher {
                 self.record_usage(&app_id);
                 pending
             }
+            // Declining Windows' administrator prompt is a choice, not a failure.
+            Err(e) if e.is_cancelled() => false,
             Err(e) => {
                 let name = self
                     .apps
@@ -523,7 +527,7 @@ impl Launcher {
                 if let LaunchSpec::Script(spec) = &mut spec {
                     spec.args.extend(extra);
                 }
-                self.request_launch(app_id, spec, from_palette);
+                self.request_launch(app_id, spec, false, from_palette);
             }
             None => notices.push(Notice::new(
                 Severity::Warning,
@@ -677,13 +681,18 @@ impl Launcher {
     }
 
     /// Queue a launch for the host; `wait` makes the palette wait on it.
-    fn request_launch(&mut self, app_id: AppId, spec: LaunchSpec, wait: bool) {
+    fn request_launch(&mut self, app_id: AppId, spec: LaunchSpec, elevated: bool, wait: bool) {
         self.launch_seq += 1;
         let seq = self.launch_seq;
         if wait {
             self.launch_pending = Some((seq, app_id.clone(), Instant::now()));
         }
-        self.launch_request = Some(LaunchRequest { seq, app_id, spec });
+        self.launch_request = Some(LaunchRequest {
+            seq,
+            app_id,
+            spec,
+            elevated,
+        });
     }
 
     pub fn take_launch_request(&mut self) -> Option<LaunchRequest> {
@@ -1037,8 +1046,12 @@ impl Launcher {
         {
             self.commit(self.cursor.selected);
         }
-        // Raycast's favorite shortcuts, with Ctrl for Cmd.
         let shift_ctrl = Modifiers::CTRL | Modifiers::SHIFT;
+        // The Start menu's own shortcut for it.
+        if ui.input_mut(|i| i.consume_key(shift_ctrl, Key::Enter)) {
+            self.run_as_admin(self.cursor.selected);
+        }
+        // Raycast's favorite shortcuts, with Ctrl for Cmd.
         let (toggle, move_up, move_down, hide) = ui.input_mut(|i| {
             (
                 i.consume_key(shift_ctrl, Key::F),
@@ -1241,6 +1254,7 @@ impl Launcher {
             }
         }
         let mut menu = None;
+        let mut menu_opened = None;
         let shown = self.cursor.first_row..end;
         // While the card is selected no list row is.
         let selected = self
@@ -1269,6 +1283,7 @@ impl Launcher {
             let in_favorites = row - offset < self.favorite_rows;
             let icon = self.icon_for(index);
             let app = &self.apps[index];
+            let can_elevate = app.launch.can_elevate();
 
             let launching = self
                 .launch_pending
@@ -1300,7 +1315,17 @@ impl Launcher {
             if response.clicked() {
                 clicked = Some(row);
             }
+            if response.secondary_clicked() {
+                menu_opened = Some(row);
+            }
             response.context_menu(|ui| {
+                if can_elevate {
+                    let run =
+                        egui::Button::new("Run as Administrator").shortcut_text("Ctrl+Shift+Enter");
+                    if ui.add(run).clicked() {
+                        menu = Some((row, RowAction::RunAsAdmin));
+                    }
+                }
                 let toggle = if favorite {
                     "Remove from Favorites"
                 } else {
@@ -1331,9 +1356,18 @@ impl Launcher {
                 }
             });
         }
+        // The menu shows shortcuts that act on the selected row, so opening it
+        // selects its row.
+        if let Some(row) = menu_opened
+            && row != self.cursor.selected
+        {
+            self.confirming = None;
+            self.cursor.selected = row;
+        }
         if let Some((row, action)) = menu {
             self.cursor.selected = row;
             match action {
+                RowAction::RunAsAdmin => self.run_as_admin(row),
                 RowAction::Toggle => self.toggle_favorite(row),
                 RowAction::Up => self.move_favorite(row, true),
                 RowAction::Down => self.move_favorite(row, false),
@@ -1439,7 +1473,21 @@ impl Launcher {
             _ => {}
         }
         self.confirming = None;
-        self.request_launch(app_id, spec, true);
+        self.request_launch(app_id, spec, false, true);
+    }
+
+    /// Run the program on `row` as administrator (§6.7). Rows Windows cannot
+    /// elevate do nothing, rather than start without the rights asked for.
+    fn run_as_admin(&mut self, row: usize) {
+        if self.launch_pending.is_some() {
+            return;
+        }
+        let Some(app) = self.app_at(row).filter(|app| app.launch.can_elevate()) else {
+            return;
+        };
+        let (app_id, spec) = (app.id.clone(), app.launch.clone());
+        self.confirming = None;
+        self.request_launch(app_id, spec, true, true);
     }
 }
 
@@ -1457,8 +1505,9 @@ fn fallback_title(query: &str) -> String {
     format!("Search for \u{201C}{shown}{ellipsis}\u{201D}")
 }
 
-/// A change chosen from a row's context menu.
+/// An action chosen from a row's context menu.
 enum RowAction {
+    RunAsAdmin,
     Toggle,
     Up,
     Down,

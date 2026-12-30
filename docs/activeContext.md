@@ -226,6 +226,19 @@ one; hiding a favorite unpins it; a hidden quicklink's keyword does nothing;
 the view's icons, "Not installed" rows, search, Enter and click; the unhide
 glyph (U+ED1A) renders; persistence across restart.
 
+## Run as Administrator (2026-12-29), CI-verified only
+
+Decision 047, plan §6.7: "Run as Administrator" (Ctrl+Shift+Enter) in the
+right-click menu of shortcuts to programs, packaged desktop apps and
+installed programs. The desktop smoke test runs its marker shortcut this
+way, but CI's runner never shows the prompt. Windows check: Windows' prompt
+opens in front, not flashing in the taskbar, for a Start Menu shortcut,
+Windows Terminal and a program with no shortcut; Yes starts it elevated and
+the next summon is fresh; No shows no notice, and the next summon keeps the
+query; the same with the prompt set not to dim the desktop; from a standard
+user account; Calculator, a documentation shortcut and a script have no such
+item.
+
 ## Interface font setting (2026-10-27), unverified
 
 `font` in `[settings]` (plan §10.2, §12.7; `win/fonts.rs`): an installed

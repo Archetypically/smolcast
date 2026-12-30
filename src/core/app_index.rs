@@ -74,9 +74,18 @@ pub enum AppSource {
 pub enum LaunchSpec {
     /// Launched by passing the `.lnk` itself to the shell so shortcut
     /// arguments and working directory survive.
-    Shortcut { lnk_path: PathBuf },
+    Shortcut {
+        lnk_path: PathBuf,
+        /// Whether its target can run as administrator ([`target_can_elevate`]).
+        can_elevate: bool,
+    },
     /// Launched through `IApplicationActivationManager::ActivateApplication`.
-    Packaged { aumid: String },
+    Packaged {
+        aumid: String,
+        /// A desktop app in a package (Windows Terminal), which can run as
+        /// administrator; a sandboxed Store app cannot.
+        can_elevate: bool,
+    },
     /// An installed program's executable, started by the shell in its own
     /// folder (decision 027).
     Executable { path: PathBuf },
@@ -90,6 +99,32 @@ pub enum LaunchSpec {
     /// holds the quicklink's template; a launch request holds the expanded
     /// target.
     Quicklink { target: String },
+}
+
+impl LaunchSpec {
+    /// Whether the entry offers "Run as Administrator" (§6.7).
+    pub fn can_elevate(&self) -> bool {
+        match self {
+            LaunchSpec::Shortcut { can_elevate, .. } | LaunchSpec::Packaged { can_elevate, .. } => {
+                *can_elevate
+            }
+            LaunchSpec::Executable { .. } => true,
+            LaunchSpec::Command(_)
+            | LaunchSpec::Script(_)
+            | LaunchSpec::System(_)
+            | LaunchSpec::Quicklink { .. } => false,
+        }
+    }
+}
+
+/// Whether Windows can run a shortcut's target as administrator: the file
+/// types it registers the `runas` verb for. A document, a web page or a
+/// folder has no such verb.
+pub fn target_can_elevate(target: &str) -> bool {
+    let extension = target.rsplit_once('.').map_or("", |(_, ext)| ext);
+    ["exe", "bat", "cmd", "msc", "cpl"]
+        .iter()
+        .any(|known| extension.eq_ignore_ascii_case(known))
 }
 
 /// The exact process a script runs: the interpreter executable, its argument
@@ -565,8 +600,8 @@ pub fn dedup(entries: Vec<RawEntry>) -> Vec<IndexedApp> {
 
 fn launch_order_key(launch: &LaunchSpec) -> String {
     match launch {
-        LaunchSpec::Shortcut { lnk_path } => lnk_path.to_string_lossy().into_owned(),
-        LaunchSpec::Packaged { aumid } => aumid.clone(),
+        LaunchSpec::Shortcut { lnk_path, .. } => lnk_path.to_string_lossy().into_owned(),
+        LaunchSpec::Packaged { aumid, .. } => aumid.clone(),
         LaunchSpec::Executable { path } => path.to_string_lossy().into_owned(),
         LaunchSpec::Command(command) => command.key().into(),
         LaunchSpec::Script(spec) => spec.interpreter.clone(),
@@ -586,6 +621,7 @@ mod tests {
             source,
             launch: LaunchSpec::Shortcut {
                 lnk_path: PathBuf::from(lnk),
+                can_elevate: true,
             },
             icon_key: lnk.into(),
         }
@@ -622,6 +658,7 @@ mod tests {
             source: AppSource::AppsFolder,
             launch: LaunchSpec::Packaged {
                 aumid: aumid.into(),
+                can_elevate: true,
             },
             icon_key: aumid.into(),
         };
@@ -666,7 +703,8 @@ mod tests {
             assert_eq!(
                 app.launch,
                 LaunchSpec::Shortcut {
-                    lnk_path: PathBuf::from("C:\\Users\\me\\Start\\Terminal.lnk")
+                    lnk_path: PathBuf::from("C:\\Users\\me\\Start\\Terminal.lnk"),
+                    can_elevate: true,
                 }
             );
         }

@@ -537,8 +537,8 @@ enum AppId {
 }
 
 enum LaunchSpec {
-    Shortcut { lnk_path: PathBuf },
-    Packaged { aumid: String },
+    Shortcut { lnk_path: PathBuf, can_elevate: bool },
+    Packaged { aumid: String, can_elevate: bool },
 }
 
 struct IndexedApp {
@@ -582,7 +582,7 @@ Resolve shortcut target, arguments, working directory, display name, icon locati
 and AppUserModelID when available, but launch classic entries by passing the
 original `.lnk` path to `ShellExecuteExW`. That preserves shortcut arguments and
 working directory. Launch packaged entries through
-`IApplicationActivationManager::ActivateApplication`. Launch installed
+`IApplicationActivationManager::ActivateApplication` (elevated launches: §6.7). Launch installed
 programs (`LaunchSpec::Executable { path }`) by passing the exe to
 `ShellExecuteExW` with its folder as the working directory; their identity is
 `AppId::Classic` with no arguments and that folder as `cwd_key`. Two
@@ -718,6 +718,32 @@ prompts such as the warning for a downloaded file); Ctrl+Enter runs
 the icon worker for Explorer's icon by path (`IconTarget::File`, the same
 `IShellItemImageFactory` path as app icons, §6.4); textures are kept only for
 listed items.
+
+### 6.7 Run as Administrator (2026-12-29, decision 047)
+
+A row's menu starts with "Run as Administrator" (Ctrl+Shift+Enter on the
+selected row) when `LaunchSpec::can_elevate` is true:
+
+| Entry | Offered when |
+| --- | --- |
+| Start Menu shortcut | its target is an `.exe`, `.bat`, `.cmd`, `.msc` or `.cpl` |
+| Packaged app | its AppsFolder item's `System.AppUserModel.HostEnvironment` is 2, a desktop app in a package; sandboxed Store apps have 1 |
+| Installed program | always (an `.exe`) |
+| Script, quicklink, command, system action | never |
+
+On any other row, the weather card (§17) included, the shortcut does nothing.
+A right-click selects its row, so
+the shortcuts the menu shows act on that row. A Start Menu shortcut that §6.2
+prefers over the same packaged app follows the shortcut rule. The launch thread calls
+`ShellExecuteExW` with the verb `runas` on the same file as an ordinary
+launch, or on `shell:AppsFolder\<AUMID>` for a packaged app, since
+`ActivateApplication` cannot elevate. Windows owns the prompt, and smolcast's
+own process stays unelevated. The call returns once the prompt is answered:
+accepting completes the launch as in §6.3; declining (`ERROR_CANCELLED`, also
+from an ordinary launch of a program that requires administrator rights)
+shows no notice and does not increment usage. If the prompt takes focus from
+the palette, the palette dismisses as on any click-away, and an accepted
+launch still makes the next summon start fresh.
 
 ---
 
@@ -990,7 +1016,8 @@ process's only top-level window, and this avoids a raw-window-handle dependency.
 The clipboard-set receipt is the guaranteed outcome. `SendInput` cannot prove the
 destination consumed Ctrl+V, and UIPI does not identify itself distinctly. An
 elevated destination therefore receives clipboard content but may receive no
-injected keys; smolcast never elevates automatically.
+injected keys; smolcast itself never elevates, and starts another program
+elevated only when the user asks for it (§6.7).
 
 Escape during steps 1–3 cancels injection but cannot undo clipboard content if the
 write already completed. A new summon cancels any stale paste state before

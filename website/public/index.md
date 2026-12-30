@@ -79,6 +79,10 @@ Fill in a quicklink’s keyword
 
 Show a file in Explorer
 
+`Ctrl`+`Shift`+`Enter`
+
+Run a program as administrator
+
 `Ctrl`+`Shift`+`F`
 
 Add to or remove from favorites
