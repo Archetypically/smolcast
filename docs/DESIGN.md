@@ -252,10 +252,13 @@ sizes and layout do not change with it, and monospace text keeps egui's font.
   "smolcast is installed", led by an accent check mark that draws itself once.
   Uninstall uses the same window. Enter and Esc only ever act as the footer's
   actions, never as a press of a focused checkbox or button.
-- **Settings form.** Sections (General, Palette, Clipboard; Palette starts
-  with Appearance, Theme and Mica opacity, a slider with its number, plus a
-  Reset button once set, disabled where Mica is off), each headed by
-  `theme::section_label` (the same small gray style as "Suggestions"). Labels
+- **Settings form.** Sections (General, Palette, Clipboard; General's Updates
+  row pairs the daily-check checkbox with a "Check for updates" button, showing
+  a small spinner while checking or downloading and offering Install and Restart
+  and What's New when an update is available, or the Store notice when packaged;
+  Palette starts with Appearance, Theme and Mica opacity, a slider with its
+  number, plus a Reset button once set, disabled where Mica is off), each headed
+  by `theme::section_label` (the same small gray style as "Suggestions"). Labels
   sit in a shared 112-point column so controls align across sections. Rows
   are 6 points apart and sections 16 points apart. Short gray hints sit beside
   controls. Save, Revert and the status are on the left of the bottom row, and

@@ -330,9 +330,12 @@ older than an hour after sleep; idle CPU 0 with a city set.
   (Sign Out's SwitchUser glyph reads right); file icons load in Search Files;
   Search Files with the service on and off, typing fast sends one query,
   stale entries hidden, Ctrl+Enter selects in Explorer; update check against
-  a real release (needs the public repo), Skip, a failed download, an
-  unwritable folder, the swap and relaunch (old exe gone after restart, Run
-  key still valid), `check_for_updates = false` stops automatic checks.
+  a real release (needs the public repo) via both the root command and
+  Settings' "Check for updates" button (including Install and Restart disabled
+  with unsaved changes, What's New, and hidden in the Store build), Skip, a
+  failed download, an unwritable folder, the swap and relaunch (old exe gone
+  after restart, Run key still valid), `check_for_updates = false` stops
+  automatic checks.
 
 - Motion batch: summon feel with and without the fast path (no stale frame,
   animation visible from its start), Esc and click-away fades, re-summon

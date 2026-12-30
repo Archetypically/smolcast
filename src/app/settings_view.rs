@@ -14,11 +14,21 @@ use crate::core::config::{
     MIN_CLIPBOARD_ENTRIES, MIN_CLIPBOARD_ITEM_BYTES, PaletteSize, ReduceMotion, SearchEngine,
     Settings, TextSize,
 };
+use crate::core::update::Update;
 use crate::win::{hotkey, package};
 
+use super::model::UpdateStatus;
 use super::theme;
 
 const MIB: f64 = 1024.0 * 1024.0;
+
+/// An update action requested from Settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UpdateAction {
+    Check,
+    Install,
+    OpenNotes,
+}
 
 enum Status {
     Idle,
@@ -37,6 +47,7 @@ pub struct SettingsView {
     open_file: bool,
     record_request: bool,
     open_weather: bool,
+    update_action: Option<UpdateAction>,
     /// The draft as it was when Escape was pressed with unsaved changes; a
     /// second press leaves and discards them unless the draft changed since.
     confirm_discard: Option<Settings>,
@@ -58,6 +69,7 @@ impl SettingsView {
             open_file: false,
             record_request: false,
             open_weather: false,
+            update_action: None,
             confirm_discard: None,
             font_families: None,
             font_list_pending: false,
@@ -148,6 +160,10 @@ impl SettingsView {
         std::mem::take(&mut self.open_weather)
     }
 
+    pub fn take_update_action(&mut self) -> Option<UpdateAction> {
+        self.update_action.take()
+    }
+
     /// Ctrl+S saves.
     pub fn handle_keys(&mut self, ui: &mut egui::Ui) {
         if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::S)) {
@@ -178,7 +194,14 @@ impl SettingsView {
 
     /// `weather_city` is the city whose weather shows, if any; the Weather
     /// view edits it.
-    pub fn ui(&mut self, ui: &mut egui::Ui, recording: bool, weather_city: Option<&str>) {
+    pub fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        recording: bool,
+        weather_city: Option<&str>,
+        update_status: UpdateStatus,
+        available_update: Option<&Update>,
+    ) {
         let dirty = self.draft != self.saved;
         let draft = &mut self.draft;
 
@@ -214,10 +237,54 @@ impl SettingsView {
             if package::is_packaged() {
                 ui.label("The Microsoft Store keeps smolcast up to date");
             } else {
-                ui.checkbox(
-                    &mut draft.check_for_updates,
-                    "Check GitHub for a new version once a day",
-                );
+                ui.vertical(|ui| {
+                    ui.checkbox(
+                        &mut draft.check_for_updates,
+                        "Check GitHub for a new version once a day",
+                    );
+                    ui.horizontal(|ui| {
+                        let check = ui.add_enabled(
+                            update_status == UpdateStatus::Idle,
+                            egui::Button::new("Check for updates"),
+                        );
+                        if check.clicked() {
+                            self.update_action = Some(UpdateAction::Check);
+                        }
+                        match update_status {
+                            UpdateStatus::Checking => {
+                                theme::busy_small(ui, "Checking…");
+                            }
+                            UpdateStatus::Installing => {
+                                let label = match available_update {
+                                    Some(u) => format!("Downloading smolcast {}…", u.version),
+                                    None => "Downloading update…".to_owned(),
+                                };
+                                theme::busy_small(ui, &label);
+                            }
+                            UpdateStatus::Idle => {
+                                if let Some(update) = available_update {
+                                    hint(ui, &format!("smolcast {} is available", update.version));
+                                }
+                            }
+                        }
+                    });
+                    if update_status == UpdateStatus::Idle && available_update.is_some() {
+                        ui.horizontal(|ui| {
+                            let install = ui
+                                .add_enabled(!dirty, egui::Button::new("Install and Restart"))
+                                .on_hover_text(
+                                    "Downloads the release from GitHub and restarts smolcast",
+                                )
+                                .on_disabled_hover_text("Save or revert your changes first");
+                            if install.clicked() {
+                                self.update_action = Some(UpdateAction::Install);
+                            }
+                            if ui.button("What's New").clicked() {
+                                self.update_action = Some(UpdateAction::OpenNotes);
+                            }
+                        });
+                    }
+                });
             }
             ui.end_row();
 
