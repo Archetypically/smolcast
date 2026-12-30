@@ -17,7 +17,8 @@ use super::{motion, theme};
 /// sub-row remainder carries over in `carry`, so slow trackpad scrolling
 /// still moves.
 pub fn wheel_rows(ui: &egui::Ui, row_height: f32, carry: &mut f32) -> isize {
-    if !ui.ui_contains_pointer() {
+    // Called before the rows are laid out, when min_rect() is still empty.
+    if !ui.rect_contains_pointer(ui.max_rect()) {
         *carry = 0.0;
         return 0;
     }
