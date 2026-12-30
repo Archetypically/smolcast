@@ -80,6 +80,7 @@ Open **smolcast settings** from the palette, or edit `%APPDATA%\smolcast\config.
 | `clipboard_max_age_days` | `0` | Forget items older than this many days (`0` = keep until the limits push them out) |
 | `clipboard_max_entries` | `100` | History length |
 | `clipboard_max_item_bytes` / `clipboard_max_total_bytes` | 8 MiB / 64 MiB | Size limits |
+| `clipboard_ignored_apps` | `[]` | Executable names or paths whose copies smolcast's own clipboard history ignores (for example `["1Password.exe", "KeePassXC.exe"]`) |
 
 Scripts, snippets, quicklinks and the weather city live in the same file:
 

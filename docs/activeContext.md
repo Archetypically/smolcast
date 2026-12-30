@@ -24,11 +24,6 @@ still serves the pre-rewrite objects (see Next, 2).
 | 6 Snippets, tier 1 | Implemented; Windows checklist pending (§12.6). |
 | 7 Polish | Placement, click-away, login item, appearance, settings, Raycast look verified in parts; the 2026-10-21 batches are unverified. |
 
-## 2026-10-21 batches, on main, unverified on Windows
-
-Decisions 011–018 (launcher features, motion and polish); details in
-`git log`. Their deferred review items were settled on 2026-10-23 (below).
-
 ## Launcher commands, files and updates (2026-10-22), on main, unverified
 
 Never run on Windows. System commands (§6.5), quicklinks (§10.7, 021),
@@ -306,6 +301,17 @@ Mica behind the card and the hour strip, 100/150/200%, every theme, high
 contrast; a long city name; a city search and a forecast with the network off,
 then back on; °C and 24-hour labels under a non-US Windows region; a forecast
 older than an hour after sleep; idle CPU 0 with a city set.
+
+## Clipboard ignored apps and list scrolling (2026-12-30), unverified
+
+`clipboard_ignored_apps` in `[settings]` (plan §7.2, §10.2): optional list of
+executable names or paths skipped by smolcast's own history (`GetClipboardOwner`
+with `GetForegroundWindow` fallback), edited via a searchable dropdown of
+installed apps plus a Browse… file dialog under Settings > Clipboard. Also fixed `list::wheel_rows` to
+test `ui.rect_contains_pointer(ui.max_rect())` instead of `ui_contains_pointer()`
+(which tested an empty `min_rect()` before rows laid out). Windows check: copies
+from ignored apps (with and without clipboard owner) are skipped; Settings picker
+search/toggle/Esc/save; wheel and trackpad scroll Clipboard History and other lists.
 
 ## Pending Windows checks
 

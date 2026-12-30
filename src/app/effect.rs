@@ -54,6 +54,8 @@ pub enum Effect {
     ListFonts,
     /// Show the Open dialog for a script file to track (§10.3).
     PickScriptFile,
+    /// Show the Open dialog for an executable to add to `clipboard_ignored_apps` (§7.2).
+    PickIgnoredApp,
     /// A re-read config to apply: hotkeys re-register first (§5.2).
     ApplyConfig(ConfigFile),
     /// A session-only summon key from the conflict UI.

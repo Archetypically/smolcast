@@ -499,6 +499,14 @@ impl EframeApp {
                         )));
                     }
                 }
+                Effect::PickIgnoredApp => {
+                    let owner = self.palette_window.as_ref().map(PaletteWindow::raw);
+                    if let Err(e) = file_dialog::spawn_pick_executable(owner, self.wake()) {
+                        self.model.ignored_app_picked(Err(format!(
+                            "Could not open the file dialog: {e}"
+                        )));
+                    }
+                }
                 Effect::ApplyConfig(cfg) => config = Some(cfg),
                 Effect::TrialHotkey(key) => trial = Some(key),
             }

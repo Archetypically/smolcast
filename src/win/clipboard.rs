@@ -27,30 +27,33 @@ use windows::Graphics::Imaging::{
     ColorManagementMode, ExifOrientationMode,
 };
 use windows::Win32::Foundation::{
-    GlobalFree, HANDLE, HGLOBAL, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM,
+    CloseHandle, GlobalFree, HANDLE, HGLOBAL, HINSTANCE, HWND, LPARAM, LRESULT, WPARAM,
 };
 use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 use windows::Win32::System::DataExchange::{
     AddClipboardFormatListener, CloseClipboard, EmptyClipboard, GetClipboardData,
-    GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard,
+    GetClipboardOwner, GetClipboardSequenceNumber, IsClipboardFormatAvailable, OpenClipboard,
     RegisterClipboardFormatW, RemoveClipboardFormatListener, SetClipboardData,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{
     GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
 };
-use windows::Win32::System::Threading::GetCurrentProcessId;
-use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, HWND_MESSAGE,
-    KillTimer, MSG, PostMessageW, PostQuitMessage, RegisterClassW, SetTimer, TranslateMessage,
-    UnregisterClassW, WINDOW_EX_STYLE, WM_APP, WM_CLIPBOARDUPDATE, WM_DESTROY, WM_TIMER, WNDCLASSW,
-    WS_OVERLAPPED,
+use windows::Win32::System::Threading::{
+    GetCurrentProcessId, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    QueryFullProcessImageNameW,
 };
-use windows::core::PCWSTR;
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow,
+    GetMessageW, GetWindowThreadProcessId, HWND_MESSAGE, KillTimer, MSG, PostMessageW,
+    PostQuitMessage, RegisterClassW, SetTimer, TranslateMessage, UnregisterClassW, WINDOW_EX_STYLE,
+    WM_APP, WM_CLIPBOARDUPDATE, WM_DESTROY, WM_TIMER, WNDCLASSW, WS_OVERLAPPED,
+};
+use windows::core::{PCWSTR, PWSTR};
 
 use crate::app::model::{AppEvent, Wake};
 use crate::app::notice::{Notice, Severity, op};
-use crate::core::config::ClipboardSource;
+use crate::core::config::{ClipboardSource, matches_ignored_app};
 use crate::core::dib::{DibError, ImagePayload, decode_dib, encode_dib24, encode_dibv5};
 use crate::core::history::{Payload, TextError, decode_unicode_text, encode_unicode_text};
 use crate::win::{join_by, wide, win_error_parts};
@@ -66,11 +69,13 @@ pub enum ClipboardCommand {
         request_id: u64,
         image: ImagePayload,
     },
-    /// Which history is live (§7.0) and whether config allows smolcast's own
-    /// capture. In `Auto` the thread captures only while Windows history is off.
+    /// Which history is live (§7.0), whether config allows smolcast's own
+    /// capture, and which apps to skip (§7.2). In `Auto` the thread captures
+    /// only while Windows history is off.
     SetCapturePolicy {
         source: ClipboardSource,
         capture: bool,
+        ignored_apps: Vec<String>,
     },
     /// Per-item byte cap after a config reload (§7.5).
     SetItemCap(usize),
@@ -207,6 +212,7 @@ impl ClipboardThread {
         item_cap: usize,
         source: ClipboardSource,
         capture: bool,
+        ignored_apps: Vec<String>,
         wake: Wake,
     ) -> Result<Self, ClipboardError> {
         let (command_tx, command_rx) = mpsc::channel::<ClipboardCommand>();
@@ -217,7 +223,7 @@ impl ClipboardThread {
                 clipboard_main(
                     command_rx,
                     ready_tx,
-                    Worker::new(item_cap, source, capture, wake),
+                    Worker::new(item_cap, source, capture, ignored_apps, wake),
                 )
             })
             .map_err(|e| ClipboardError::new("spawn clipboard thread", e.to_string()))?;
@@ -467,6 +473,7 @@ struct Worker {
     item_cap: usize,
     source: ClipboardSource,
     capture: bool,
+    ignored_apps: Vec<String>,
     writes: VecDeque<Write>,
     /// Items from the latest Windows history snapshot, by id.
     windows_items: HashMap<String, ClipboardHistoryItem>,
@@ -497,7 +504,13 @@ enum Open {
 }
 
 impl Worker {
-    fn new(item_cap: usize, source: ClipboardSource, capture: bool, wake: Wake) -> Self {
+    fn new(
+        item_cap: usize,
+        source: ClipboardSource,
+        capture: bool,
+        ignored_apps: Vec<String>,
+        wake: Wake,
+    ) -> Self {
         Self {
             hwnd: HWND::default(),
             formats: Formats::default(),
@@ -505,6 +518,7 @@ impl Worker {
             item_cap,
             source,
             capture,
+            ignored_apps,
             writes: VecDeque::new(),
             windows_items: HashMap::new(),
             windows_content: HashMap::new(),
@@ -527,9 +541,14 @@ impl Worker {
                 ClipboardCommand::SetImage { request_id, image } => {
                     self.queue_write(Write::Image { request_id, image });
                 }
-                ClipboardCommand::SetCapturePolicy { source, capture } => {
+                ClipboardCommand::SetCapturePolicy {
+                    source,
+                    capture,
+                    ignored_apps,
+                } => {
                     self.source = source;
                     self.capture = capture;
+                    self.ignored_apps = ignored_apps;
                 }
                 ClipboardCommand::WindowsRefresh { generation } => self.windows_refresh(generation),
                 ClipboardCommand::WindowsSetContent {
@@ -766,14 +785,14 @@ impl Worker {
     }
 
     fn try_capture(&mut self) -> Attempt {
-        let sequence = unsafe { GetClipboardSequenceNumber() };
-        if Some(sequence) == self.self_write_sequence
-            || Some(sequence) == self.last_captured_sequence
+        let initial_sequence = unsafe { GetClipboardSequenceNumber() };
+        if Some(initial_sequence) == self.self_write_sequence
+            || Some(initial_sequence) == self.last_captured_sequence
         {
             return Attempt::Done;
         }
-        if self.excluded() {
-            self.last_captured_sequence = Some(sequence);
+        if self.excluded() || self.source_app_ignored() {
+            self.last_captured_sequence = Some(initial_sequence);
             return Attempt::Done;
         }
         let guard = match self.open() {
@@ -785,7 +804,10 @@ impl Worker {
         // The clipboard may have changed since the checks above; check again
         // while it is held, so they describe the content read (§7.2).
         let sequence = unsafe { GetClipboardSequenceNumber() };
-        let raw = if Some(sequence) == self.self_write_sequence || self.excluded() {
+        let raw = if Some(sequence) == self.self_write_sequence
+            || self.excluded()
+            || (sequence != initial_sequence && self.source_app_ignored())
+        {
             None
         } else {
             self.read_open()
@@ -837,6 +859,15 @@ impl Worker {
         self.format_present(self.formats.self_write)
             || self.format_present(self.formats.exclude_monitor)
             || self.format_present(self.formats.viewer_ignore)
+    }
+
+    /// Whether the clipboard owner (or the foreground window when no owner is
+    /// set) matches `clipboard_ignored_apps` (§7.2).
+    fn source_app_ignored(&self) -> bool {
+        if self.ignored_apps.is_empty() {
+            return false;
+        }
+        source_process_path().is_some_and(|path| matches_ignored_app(&path, &self.ignored_apps))
     }
 
     fn format_present(&self, format: u32) -> bool {
@@ -1037,4 +1068,61 @@ fn windows_thumbnail(
             rgba: pixels.to_vec(),
         },
     })
+}
+
+/// Full executable path of the window that owns the clipboard, falling back
+/// to the foreground window when an app opened the clipboard with `NULL`.
+fn source_process_path() -> Option<String> {
+    let owner = unsafe { GetClipboardOwner() }
+        .ok()
+        .filter(|h| !h.is_invalid());
+    if let Some(path) = owner.and_then(window_process_path) {
+        return Some(path);
+    }
+    let fg = unsafe { GetForegroundWindow() };
+    if fg.is_invalid() {
+        return None;
+    }
+    window_process_path(fg)
+}
+
+fn window_process_path(hwnd: HWND) -> Option<String> {
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    if pid == 0 {
+        return None;
+    }
+    let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+    struct ProcessHandle(HANDLE);
+    impl Drop for ProcessHandle {
+        fn drop(&mut self) {
+            let _ = unsafe { CloseHandle(self.0) };
+        }
+    }
+    let guard = ProcessHandle(handle);
+    let mut buf = vec![0u16; 1024];
+    let mut len = buf.len() as u32;
+    if unsafe {
+        QueryFullProcessImageNameW(
+            guard.0,
+            PROCESS_NAME_WIN32,
+            PWSTR(buf.as_mut_ptr()),
+            &mut len,
+        )
+    }
+    .is_err()
+    {
+        buf.resize(32 * 1024, 0);
+        len = buf.len() as u32;
+        unsafe {
+            QueryFullProcessImageNameW(
+                guard.0,
+                PROCESS_NAME_WIN32,
+                PWSTR(buf.as_mut_ptr()),
+                &mut len,
+            )
+        }
+        .ok()?;
+    }
+    Some(String::from_utf16_lossy(&buf[..len as usize]))
 }

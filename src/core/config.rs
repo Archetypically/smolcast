@@ -35,6 +35,8 @@ pub const MAX_CLIPBOARD_AGE_DAYS: u32 = 365;
 pub const MIN_CLIPBOARD_ITEM_BYTES: usize = 64 * 1024;
 pub const MAX_CLIPBOARD_ITEM_BYTES: usize = 64 * 1024 * 1024;
 pub const MAX_CLIPBOARD_TOTAL_BYTES: usize = 512 * 1024 * 1024;
+pub const MAX_CLIPBOARD_IGNORED_APPS: usize = 128;
+pub const MAX_CLIPBOARD_IGNORED_APP_CHARS: usize = 260;
 
 /// §10.2 script validation limits.
 pub const MAX_SCRIPT_NAME_CHARS: usize = 128;
@@ -142,6 +144,10 @@ pub struct Settings {
     /// size limits push it out (§7.5). Optional; 0.
     #[serde(default)]
     pub clipboard_max_age_days: u32,
+    /// Executable names (or full paths) whose clipboard copies smolcast's
+    /// own history ignores (§7.2). Optional; empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub clipboard_ignored_apps: Vec<String>,
     /// Register smolcast in the per-user Run key (§12.7). Optional; off.
     #[serde(default)]
     pub start_at_login: bool,
@@ -326,6 +332,7 @@ impl Default for Settings {
             clipboard_source: ClipboardSource::Auto,
             clipboard_persist: true,
             clipboard_max_age_days: 0,
+            clipboard_ignored_apps: Vec::new(),
             start_at_login: false,
             palette_size: PaletteSize::Medium,
             text_size: TextSize::Medium,
@@ -517,6 +524,37 @@ impl Settings {
             self.clipboard_max_age_days,
             0..=MAX_CLIPBOARD_AGE_DAYS,
         )?;
+        if self.clipboard_ignored_apps.len() > MAX_CLIPBOARD_IGNORED_APPS {
+            return Err(validation(
+                path,
+                format!(
+                    "clipboard_ignored_apps has {} entries (max {MAX_CLIPBOARD_IGNORED_APPS})",
+                    self.clipboard_ignored_apps.len()
+                ),
+            ));
+        }
+        for app in &self.clipboard_ignored_apps {
+            if app.trim().is_empty() {
+                return Err(validation(
+                    path,
+                    "clipboard_ignored_apps entries must be nonempty".into(),
+                ));
+            }
+            if contains_nul(app) {
+                return Err(validation(
+                    path,
+                    "clipboard_ignored_apps entries must not contain NUL".into(),
+                ));
+            }
+            if app.chars().count() > MAX_CLIPBOARD_IGNORED_APP_CHARS {
+                return Err(validation(
+                    path,
+                    format!(
+                        "clipboard_ignored_apps entry exceeds {MAX_CLIPBOARD_IGNORED_APP_CHARS} characters"
+                    ),
+                ));
+            }
+        }
         check_range(
             path,
             "keep_state_secs",
@@ -768,6 +806,56 @@ where
 
 fn contains_nul(s: &str) -> bool {
     s.as_bytes().contains(&0)
+}
+
+/// Whether `process_path` (a full Windows executable path such as
+/// `C:\Program Files\KeePassXC\KeePassXC.exe`, or a bare executable name)
+/// matches one `clipboard_ignored_apps` entry (§7.2). Bare entries match the
+/// executable's file name case-insensitively (an entry without a `.` also
+/// matches the stem before `.exe`); entries containing a path separator match
+/// the full path case-insensitively.
+pub fn matches_ignored_entry(process_path: &str, entry: &str) -> bool {
+    let entry = entry.trim();
+    if process_path.is_empty() || entry.is_empty() {
+        return false;
+    }
+    if entry.contains(['\\', '/']) {
+        let mut a = process_path
+            .chars()
+            .map(|c| if c == '/' { '\\' } else { c });
+        let mut b = entry.chars().map(|c| if c == '/' { '\\' } else { c });
+        loop {
+            match (a.next(), b.next()) {
+                (Some(x), Some(y)) if x.eq_ignore_ascii_case(&y) => continue,
+                (None, None) => return true,
+                _ => return false,
+            }
+        }
+    } else {
+        let file_name = process_path
+            .rsplit(['\\', '/'])
+            .next()
+            .unwrap_or(process_path);
+        let stem = if file_name.len() > 4
+            && file_name.as_bytes()[file_name.len() - 4..].eq_ignore_ascii_case(b".exe")
+        {
+            &file_name[..file_name.len() - 4]
+        } else {
+            file_name
+        };
+        file_name.eq_ignore_ascii_case(entry)
+            || (!entry.contains('.') && stem.eq_ignore_ascii_case(entry))
+    }
+}
+
+/// Whether `process_path` matches any entry in `ignored` (§7.2).
+pub fn matches_ignored_app(process_path: &str, ignored: &[String]) -> bool {
+    if ignored.is_empty() || process_path.is_empty() {
+        return false;
+    }
+    ignored
+        .iter()
+        .any(|entry| matches_ignored_entry(process_path, entry))
 }
 
 /// Key cap names for a `global-hotkey` chord: `control+alt+KeyP` becomes

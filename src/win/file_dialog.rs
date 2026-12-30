@@ -20,39 +20,75 @@ use crate::core::script_file::EXTENSIONS;
 use super::shell::ComApartment;
 use super::wide;
 
-/// Show the dialog off the UI thread. `owner` is the palette's HWND as an
-/// integer (HWND is not `Send`).
+/// Show the script Open dialog off the UI thread. `owner` is the palette's
+/// HWND as an integer (HWND is not `Send`).
 pub fn spawn_pick_script(owner: Option<isize>, wake: Wake) -> std::io::Result<()> {
+    let scripts = EXTENSIONS.map(|e| format!("*.{e}")).join(";");
+    spawn_pick_file(
+        owner,
+        "Track a script file",
+        vec![
+            ("Scripts and programs".to_owned(), scripts),
+            ("All files".to_owned(), "*.*".to_owned()),
+        ],
+        wake,
+        AppEvent::ScriptFilePicked,
+    )
+}
+
+/// Show the executable Open dialog for Settings > Clipboard > Ignored apps.
+pub fn spawn_pick_executable(owner: Option<isize>, wake: Wake) -> std::io::Result<()> {
+    spawn_pick_file(
+        owner,
+        "Choose an application to ignore",
+        vec![
+            ("Programs".to_owned(), "*.exe".to_owned()),
+            ("All files".to_owned(), "*.*".to_owned()),
+        ],
+        wake,
+        AppEvent::IgnoredAppPicked,
+    )
+}
+
+fn spawn_pick_file(
+    owner: Option<isize>,
+    title: &'static str,
+    filters: Vec<(String, String)>,
+    wake: Wake,
+    wrap: fn(Result<Option<String>, String>) -> AppEvent,
+) -> std::io::Result<()> {
     std::thread::Builder::new()
         .name("smolcast-file-dialog".into())
         .spawn(move || {
             // Always answer, even if the dialog code panics: the model keeps
             // click-away dismissal off until this event arrives.
             let owner = owner.map(|h| HWND(h as *mut _));
-            let result = std::panic::catch_unwind(|| pick_script(owner))
+            let result = std::panic::catch_unwind(|| pick_file(owner, title, &filters))
                 .unwrap_or_else(|_| Err("The file dialog failed.".to_owned()));
-            wake.send(AppEvent::ScriptFilePicked(result));
+            wake.send(wrap(result));
         })
         .map(drop)
 }
 
 /// The chosen file's full path, or `None` when the dialog was cancelled.
-fn pick_script(owner: Option<HWND>) -> Result<Option<String>, String> {
+fn pick_file(
+    owner: Option<HWND>,
+    title: &str,
+    filters: &[(String, String)],
+) -> Result<Option<String>, String> {
     let _com = ComApartment::enter().map_err(|e| e.to_string())?;
-    let scripts = EXTENSIONS.map(|e| format!("*.{e}")).join(";");
-    let (scripts_name, scripts_spec) = (wide("Scripts and programs"), wide(&scripts));
-    let (all_name, all_spec) = (wide("All files"), wide("*.*"));
-    let title = wide("Track a script file");
-    let filters = [
-        COMDLG_FILTERSPEC {
-            pszName: PCWSTR(scripts_name.as_ptr()),
-            pszSpec: PCWSTR(scripts_spec.as_ptr()),
-        },
-        COMDLG_FILTERSPEC {
-            pszName: PCWSTR(all_name.as_ptr()),
-            pszSpec: PCWSTR(all_spec.as_ptr()),
-        },
-    ];
+    let title = wide(title);
+    let wide_filters: Vec<(Vec<u16>, Vec<u16>)> = filters
+        .iter()
+        .map(|(name, spec)| (wide(name), wide(spec)))
+        .collect();
+    let specs: Vec<COMDLG_FILTERSPEC> = wide_filters
+        .iter()
+        .map(|(name, spec)| COMDLG_FILTERSPEC {
+            pszName: PCWSTR(name.as_ptr()),
+            pszSpec: PCWSTR(spec.as_ptr()),
+        })
+        .collect();
     let open_failed = |e: windows::core::Error| format!("Could not open the file dialog: {e}");
     let read_failed = |e: windows::core::Error| format!("Could not read the chosen file: {e}");
     unsafe {
@@ -62,7 +98,7 @@ fn pick_script(owner: Option<HWND>) -> Result<Option<String>, String> {
         dialog
             // NOCHANGEDIR: browsing must not move smolcast's own working folder.
             .SetOptions(options | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR)
-            .and_then(|()| dialog.SetFileTypes(&filters))
+            .and_then(|()| dialog.SetFileTypes(&specs))
             .and_then(|()| dialog.SetTitle(PCWSTR(title.as_ptr())))
             .map_err(open_failed)?;
         match dialog.Show(owner) {

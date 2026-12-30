@@ -463,6 +463,58 @@ pub struct IndexedApp {
     pub icon_key: String,
 }
 
+/// One installed app that can be selected for `clipboard_ignored_apps`.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InstalledAppOption {
+    pub name: String,
+    pub exe: String,
+}
+
+impl IndexedApp {
+    /// Executable file name (e.g. `"KeePassXC.exe"`) when known: directly from
+    /// `LaunchSpec::Executable`, or from a resolved classic shortcut target.
+    pub fn executable_name(&self) -> Option<&str> {
+        let name = match (&self.launch, &self.id) {
+            (LaunchSpec::Executable { path }, _) => path.file_name()?.to_str()?,
+            (_, AppId::Classic { target_key, .. }) => target_key.rsplit(['\\', '/']).next()?,
+            _ => return None,
+        };
+        if name.len() > 4 && name.as_bytes()[name.len() - 4..].eq_ignore_ascii_case(b".exe") {
+            Some(name)
+        } else {
+            None
+        }
+    }
+}
+
+/// Deduplicated, sorted list of installed apps with known `.exe` names, for
+/// the Settings > Clipboard ignored-apps picker.
+pub fn installed_app_options(apps: &[IndexedApp]) -> Vec<InstalledAppOption> {
+    let mut by_exe: BTreeMap<String, InstalledAppOption> = BTreeMap::new();
+    for app in apps {
+        let Some(exe) = app.executable_name() else {
+            continue;
+        };
+        let key = exe.to_ascii_lowercase();
+        let replace = match by_exe.get(&key) {
+            None => true,
+            Some(existing) => app.display_name.len() < existing.name.len(),
+        };
+        if replace {
+            by_exe.insert(
+                key,
+                InstalledAppOption {
+                    name: app.display_name.clone(),
+                    exe: exe.to_owned(),
+                },
+            );
+        }
+    }
+    let mut options: Vec<InstalledAppOption> = by_exe.into_values().collect();
+    options.sort_by_cached_key(|opt| (opt.name.to_lowercase(), opt.exe.to_ascii_lowercase()));
+    options
+}
+
 /// Identity comparison key for a Windows path: `/` becomes `\`, redundant `.`
 /// components are removed, and the result is lowercased. Callers pass absolute
 /// paths; the key is never used to open a file.

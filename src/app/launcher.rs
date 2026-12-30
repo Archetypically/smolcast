@@ -15,8 +15,8 @@ use fuzzy_matcher::skim::SkimMatcherV2;
 use std::collections::BTreeMap;
 
 use crate::core::app_index::{
-    AppId, Command, IndexedApp, LaunchSpec, SystemAction, builtin_commands, quicklink_entries,
-    script_entries,
+    AppId, Command, IndexedApp, InstalledAppOption, LaunchSpec, SystemAction, builtin_commands,
+    installed_app_options, quicklink_entries, script_entries,
 };
 use crate::core::calc::{self, Answer};
 use crate::core::config::{PaletteSize, QuicklinkConfig, ScriptConfig, SearchEngine};
@@ -93,6 +93,8 @@ pub struct Launcher {
     /// Latest scan result; `apps` is this plus commands, scripts and
     /// quicklinks.
     scanned: Vec<IndexedApp>,
+    /// Deduplicated, sorted installed `.exe` apps for Settings > Clipboard.
+    installed_options: Vec<InstalledAppOption>,
     scripts: Vec<IndexedApp>,
     quicklinks: Vec<IndexedApp>,
     ranked: Vec<Ranked>,
@@ -210,6 +212,7 @@ impl Launcher {
             notice: None,
             indexed: false,
             scanned: Vec::new(),
+            installed_options: Vec::new(),
             scripts,
             quicklinks,
             usage: usage.value,
@@ -315,6 +318,7 @@ impl Launcher {
                 // Offered for removal by `broken_shortcuts_ui`.
                 self.broken = outcome.broken_shortcuts;
                 self.scanned = outcome.apps;
+                self.installed_options = installed_app_options(&self.scanned);
                 self.indexed = true;
                 self.rebuild();
                 // Icons of apps that left the index are no longer requested;
@@ -333,6 +337,11 @@ impl Launcher {
         if std::mem::take(&mut self.rescan_queued) {
             self.request_scan();
         }
+    }
+
+    /// Installed `.exe` apps from the latest scan, for Settings > Clipboard.
+    pub fn installed_apps(&self) -> &[InstalledAppOption] {
+        &self.installed_options
     }
 
     pub fn on_icon_ready(

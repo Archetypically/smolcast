@@ -823,8 +823,12 @@ Skip capture when:
 
 - `smolcast.self-write.v1` is present;
 - `ExcludeClipboardContentFromMonitorProcessing` or `Clipboard Viewer Ignore` is
-  present; or
-- `CanIncludeInClipboardHistory` is present with DWORD value 0.
+  present;
+- `CanIncludeInClipboardHistory` is present with DWORD value 0; or
+- the clipboard owner process (falling back to the foreground window's process
+  when no owner is set) matches an entry in `settings.clipboard_ignored_apps`
+  (case-insensitive executable file name, stem before `.exe` when the entry has
+  no `.`, or full path when the entry contains a path separator).
 
 Check these while the clipboard is open, with the sequence number read under the
 same open, so a change between the check and the read cannot slip through. A
@@ -1141,6 +1145,7 @@ appearance = "system"      # optional: "system" | "light" | "dark" (§12.7)
 theme = "default"          # optional: "default" | "claude" | "slate" | "sage" | "mono" (§12.7)
 mica_opacity = 60          # optional: 0..=100; absent uses the theme's default (§12.7)
 clipboard_max_age_days = 0 # optional: 0..=365; 0 keeps items until the limits evict them (§7.5)
+clipboard_ignored_apps = [] # optional: executable names or full paths to skip (§7.2)
 keep_state_secs = 30       # optional: 0..=3600; 0 always starts fresh (§12.7)
 search_engine = "google"   # optional: google | bing | duckduckgo | brave | ecosia | startpage | kagi | custom
 web_search_url = "https://www.google.com/search?q=%s" # optional; used by "custom"
@@ -1204,6 +1209,7 @@ struct Settings {
     theme: ColorTheme,                 // #[serde(default)] = Default (§12.7)
     mica_opacity: Option<u8>,          // #[serde(default)] = None, max 100 (§12.7)
     clipboard_max_age_days: u32,       // #[serde(default)] = 0, max 365 (§7.5)
+    clipboard_ignored_apps: Vec<String>, // #[serde(default)] = [] (§7.2)
     keep_state_secs: u32,              // #[serde(default)] = 30, max 3600 (§12.7)
     search_engine: SearchEngine,       // #[serde(default)] = Google
     web_search_url: String,            // #[serde(default)]; http(s), contains %s
