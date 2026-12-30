@@ -7,12 +7,15 @@
 use std::path::Path;
 
 use egui::{Key, Modifiers, RichText};
+use fuzzy_matcher::FuzzyMatcher;
+use fuzzy_matcher::skim::SkimMatcherV2;
 
+use crate::core::app_index::InstalledAppOption;
 use crate::core::config::{
     Appearance, ClipboardSource, ColorTheme, MAX_CLIPBOARD_AGE_DAYS, MAX_CLIPBOARD_ENTRIES,
     MAX_CLIPBOARD_ITEM_BYTES, MAX_CLIPBOARD_TOTAL_BYTES, MAX_KEEP_STATE_SECS, MAX_MICA_OPACITY,
     MIN_CLIPBOARD_ENTRIES, MIN_CLIPBOARD_ITEM_BYTES, PaletteSize, ReduceMotion, SearchEngine,
-    Settings, TextSize,
+    Settings, TextSize, matches_ignored_app, matches_ignored_entry,
 };
 use crate::core::update::Update;
 use crate::win::{hotkey, package};
@@ -57,6 +60,14 @@ pub struct SettingsView {
     font_list_pending: bool,
     /// The window was created for Mica, so the opacity applies.
     mica: bool,
+    /// Search query inside the Ignored apps dropdown.
+    ignored_apps_search: String,
+    /// Whether the Ignored apps dropdown was open on the last frame.
+    ignored_apps_open: bool,
+    /// Escape closed the Ignored apps dropdown; apply on the next `ui` pass.
+    close_ignored_apps: bool,
+    /// The user clicked Browse… beside Ignored apps.
+    pick_ignored_app: bool,
 }
 
 impl SettingsView {
@@ -74,6 +85,10 @@ impl SettingsView {
             font_families: None,
             font_list_pending: false,
             mica,
+            ignored_apps_search: String::new(),
+            ignored_apps_open: false,
+            close_ignored_apps: false,
+            pick_ignored_app: false,
         }
     }
 
@@ -86,6 +101,10 @@ impl SettingsView {
             self.status = Status::Idle;
         }
         self.confirm_discard = None;
+        self.ignored_apps_search.clear();
+        self.ignored_apps_open = false;
+        self.close_ignored_apps = false;
+        self.pick_ignored_app = false;
         !std::mem::replace(&mut self.font_list_pending, true)
     }
 
@@ -104,9 +123,13 @@ impl SettingsView {
         self.font_list_pending = false;
     }
 
-    /// Escape with unsaved changes asks once; true when it was handled here
-    /// rather than leaving the view.
+    /// Escape closes an open picker first, then asks once when unsaved changes
+    /// would be discarded; true when it was handled here rather than leaving.
     pub fn escape(&mut self) -> bool {
+        if self.ignored_apps_open {
+            self.close_ignored_apps = true;
+            return true;
+        }
         let dirty = self.draft != self.saved;
         let warned = self.confirm_discard.as_ref() == Some(&self.draft);
         if dirty && !warned && !matches!(self.status, Status::Saving) {
@@ -144,6 +167,14 @@ impl SettingsView {
         self.draft.summon_hotkey = chord;
     }
 
+    pub fn add_ignored_app(&mut self, path: String) {
+        let trimmed = path.trim();
+        if !trimmed.is_empty() && !matches_ignored_app(trimmed, &self.draft.clipboard_ignored_apps)
+        {
+            self.draft.clipboard_ignored_apps.push(trimmed.to_owned());
+        }
+    }
+
     pub fn take_save_request(&mut self) -> Option<Settings> {
         self.save_request.take()
     }
@@ -158,6 +189,10 @@ impl SettingsView {
 
     pub fn take_open_weather(&mut self) -> bool {
         std::mem::take(&mut self.open_weather)
+    }
+
+    pub fn take_pick_ignored_app(&mut self) -> bool {
+        std::mem::take(&mut self.pick_ignored_app)
     }
 
     pub fn take_update_action(&mut self) -> Option<UpdateAction> {
@@ -193,7 +228,7 @@ impl SettingsView {
     }
 
     /// `weather_city` is the city whose weather shows, if any; the Weather
-    /// view edits it.
+    /// view edits it. `installed_apps` backs the Clipboard ignored-apps picker.
     pub fn ui(
         &mut self,
         ui: &mut egui::Ui,
@@ -201,6 +236,7 @@ impl SettingsView {
         weather_city: Option<&str>,
         update_status: UpdateStatus,
         available_update: Option<&Update>,
+        installed_apps: &[InstalledAppOption],
     ) {
         let dirty = self.draft != self.saved;
         let draft = &mut self.draft;
@@ -486,6 +522,18 @@ impl SettingsView {
                 MAX_CLIPBOARD_TOTAL_BYTES,
             );
             ui.end_row();
+
+            ui.label("Ignored apps");
+            ignored_apps_picker(
+                ui,
+                &mut draft.clipboard_ignored_apps,
+                installed_apps,
+                &mut self.ignored_apps_search,
+                &mut self.ignored_apps_open,
+                &mut self.close_ignored_apps,
+                &mut self.pick_ignored_app,
+            );
+            ui.end_row();
         });
 
         section_gap(ui);
@@ -721,5 +769,215 @@ fn mib_field(ui: &mut egui::Ui, bytes: &mut usize, min: usize, max: usize) {
     );
     if response.changed() {
         *bytes = (mib * MIB).round() as usize;
+    }
+}
+
+/// A searchable dropdown palette of installed apps for `clipboard_ignored_apps`,
+/// with a Browse… button for portable/arbitrary executables and removable pills
+/// for the currently ignored entries below it.
+fn ignored_apps_picker(
+    ui: &mut egui::Ui,
+    ignored: &mut Vec<String>,
+    installed_apps: &[InstalledAppOption],
+    search: &mut String,
+    is_open: &mut bool,
+    close_popup: &mut bool,
+    pick_app: &mut bool,
+) {
+    const PICKER_WIDTH: f32 = COMBO_WIDTH + 80.0;
+    let popup_id = ui.make_persistent_id("clipboard_ignored_apps_popup");
+    if std::mem::take(close_popup) {
+        egui::Popup::close_id(ui.ctx(), popup_id);
+        search.clear();
+    }
+
+    ui.vertical(|ui| {
+        let summary = match ignored.as_slice() {
+            [] => "Select apps…".to_owned(),
+            [only] => app_label(only, installed_apps).to_owned(),
+            many => format!("{} apps ignored", many.len()),
+        };
+        let button = ui.horizontal(|ui| {
+            let btn = ui.add_sized(
+                [COMBO_WIDTH, ui.spacing().interact_size.y],
+                egui::Button::new(summary).right_text("▾").truncate(),
+            );
+            if ui
+                .button("Browse…")
+                .on_hover_text("Choose a portable or unlisted executable")
+                .clicked()
+            {
+                *pick_app = true;
+            }
+            btn
+        });
+        hint(ui, "smolcast history only");
+
+        let was_open = *is_open;
+        egui::Popup::menu(&button.inner)
+            .id(popup_id)
+            .width(PICKER_WIDTH)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                ui.set_min_width(ui.available_width());
+                let search_box = ui.add(
+                    egui::TextEdit::singleline(search)
+                        .desired_width(f32::INFINITY)
+                        .hint_text("Search installed apps…"),
+                );
+                if !was_open {
+                    search_box.request_focus();
+                }
+                ui.separator();
+
+                let query = search.trim().to_owned();
+                let matches = filter_installed_apps(installed_apps, &query);
+                egui::ScrollArea::vertical()
+                    .max_height(220.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.set_min_width(ui.available_width());
+                        if matches.is_empty() && query.is_empty() {
+                            ui.label(RichText::new("No installed apps found.").weak());
+                        }
+                        for opt in &matches {
+                            let mut checked = matches_ignored_app(&opt.exe, ignored);
+                            let changed = ui
+                                .horizontal(|ui| {
+                                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                                    let mut toggled = ui.checkbox(&mut checked, "").changed();
+                                    ui.with_layout(
+                                        egui::Layout::right_to_left(egui::Align::Center),
+                                        |ui| {
+                                            ui.add(
+                                                egui::Label::new(
+                                                    RichText::new(&opt.exe).weak().small(),
+                                                )
+                                                .truncate(),
+                                            );
+                                            ui.with_layout(
+                                                egui::Layout::left_to_right(egui::Align::Center),
+                                                |ui| {
+                                                    if ui
+                                                        .add(
+                                                            egui::Label::new(&opt.name)
+                                                                .truncate()
+                                                                .sense(egui::Sense::click()),
+                                                        )
+                                                        .clicked()
+                                                    {
+                                                        checked = !checked;
+                                                        toggled = true;
+                                                    }
+                                                },
+                                            );
+                                        },
+                                    );
+                                    toggled
+                                })
+                                .inner;
+                            if changed {
+                                toggle_ignored_app(ignored, &opt.exe, checked);
+                            }
+                        }
+                        let can_add_custom = !query.is_empty()
+                            && !query.contains('\0')
+                            && !matches_ignored_app(&query, ignored)
+                            && !ignored.iter().any(|e| matches_ignored_entry(e, &query))
+                            && !installed_apps
+                                .iter()
+                                .any(|opt| matches_ignored_entry(&opt.exe, &query));
+                        if can_add_custom {
+                            if !matches.is_empty() {
+                                ui.separator();
+                            }
+                            if ui
+                                .selectable_label(false, format!("+ Add \"{query}\""))
+                                .clicked()
+                            {
+                                ignored.push(query);
+                                search.clear();
+                            }
+                        }
+                    });
+            });
+        // Check egui's popup memory after `.show`: `CloseOnClickOutside` closes
+        // it for the next frame while still returning `Some` on this frame.
+        let still_open = egui::Popup::is_id_open(ui.ctx(), popup_id);
+        *is_open = still_open;
+        if was_open && !still_open {
+            search.clear();
+            ui.ctx().request_repaint();
+        }
+
+        if !ignored.is_empty() {
+            ui.allocate_ui_with_layout(
+                egui::vec2(PICKER_WIDTH, 0.0),
+                egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true),
+                |ui| {
+                    let mut remove_index = None;
+                    for (i, entry) in ignored.iter().enumerate() {
+                        let label = app_label(entry, installed_apps);
+                        if ui
+                            .small_button(format!("{label}  ×"))
+                            .on_hover_text(format!("Remove {entry}"))
+                            .clicked()
+                        {
+                            remove_index = Some(i);
+                        }
+                    }
+                    if let Some(i) = remove_index {
+                        ignored.remove(i);
+                    }
+                },
+            );
+        }
+    });
+}
+
+fn app_label<'a>(entry: &'a str, installed_apps: &'a [InstalledAppOption]) -> &'a str {
+    if let Some(opt) = installed_apps
+        .iter()
+        .find(|opt| matches_ignored_entry(&opt.exe, entry))
+    {
+        return opt.name.as_str();
+    }
+    entry
+        .rsplit(['\\', '/'])
+        .next()
+        .filter(|name| !name.is_empty())
+        .unwrap_or(entry)
+}
+
+fn filter_installed_apps<'a>(
+    installed_apps: &'a [InstalledAppOption],
+    query: &str,
+) -> Vec<&'a InstalledAppOption> {
+    if query.is_empty() {
+        return installed_apps.iter().collect();
+    }
+    let matcher = SkimMatcherV2::default();
+    let mut scored: Vec<(i64, &InstalledAppOption)> = installed_apps
+        .iter()
+        .filter_map(|opt| {
+            let best = matcher
+                .fuzzy_match(&opt.name, query)
+                .into_iter()
+                .chain(matcher.fuzzy_match(&opt.exe, query))
+                .max()?;
+            Some((best, opt))
+        })
+        .collect();
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.name.cmp(&b.1.name)));
+    scored.into_iter().map(|(_, opt)| opt).collect()
+}
+
+fn toggle_ignored_app(ignored: &mut Vec<String>, exe: &str, enabled: bool) {
+    if enabled {
+        if !matches_ignored_app(exe, ignored) {
+            ignored.push(exe.to_owned());
+        }
+    } else {
+        ignored.retain(|entry| !matches_ignored_entry(exe, entry));
     }
 }

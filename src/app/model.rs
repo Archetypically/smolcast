@@ -70,6 +70,8 @@ pub enum AppEvent {
     /// The Open dialog for a script file closed: a path, `None` when
     /// cancelled, or why it could not be shown (§10.3).
     ScriptFilePicked(Result<Option<String>, String>),
+    /// The Open dialog for an ignored clipboard app closed (§7.2).
+    IgnoredAppPicked(Result<Option<String>, String>),
     IndexReady {
         generation: u64,
         result: Result<ScanOutcome, LaunchError>,
@@ -564,6 +566,21 @@ impl AppModel {
         }
     }
 
+    /// The ignored-app Open dialog closed (or could not open); click-away
+    /// dismissal resumes.
+    pub fn ignored_app_picked(&mut self, result: Result<Option<String>, String>) {
+        self.picking_file = false;
+        self.had_focus = false;
+        match result {
+            Ok(Some(path)) => self.settings.add_ignored_app(path),
+            Ok(None) => {}
+            Err(message) => {
+                self.notices
+                    .push(Notice::new(Severity::Warning, op::CLIPBOARD, message))
+            }
+        }
+    }
+
     /// Only the form whose save is in flight takes the message.
     pub fn reduce_config_save_failed(&mut self, message: String) {
         self.settings.save_failed(message.clone());
@@ -839,6 +856,7 @@ impl AppModel {
         ClipboardCommand::SetCapturePolicy {
             source: self.config.settings.clipboard_source,
             capture: self.config.settings.clipboard_capture,
+            ignored_apps: self.config.settings.clipboard_ignored_apps.clone(),
         }
     }
 
@@ -1044,6 +1062,12 @@ impl AppModel {
             AppEvent::ScriptFilePicked(result) => {
                 self.script_file_picked(result);
                 // The dialog had focus; give it back so typing reaches the form.
+                if self.visible {
+                    ctx.send_viewport_cmd(ViewportCommand::Focus);
+                }
+            }
+            AppEvent::IgnoredAppPicked(result) => {
+                self.ignored_app_picked(result);
                 if self.visible {
                     ctx.send_viewport_cmd(ViewportCommand::Focus);
                 }
@@ -1711,9 +1735,16 @@ impl AppModel {
                 let city = self.config.weather.as_ref().map(|w| w.city.as_str());
                 let update_status = self.update_status;
                 let available_update = self.update.as_ref();
+                let installed_apps = self.launcher.installed_apps();
                 theme::inset(ui, |ui| {
-                    self.settings
-                        .ui(ui, recording, city, update_status, available_update);
+                    self.settings.ui(
+                        ui,
+                        recording,
+                        city,
+                        update_status,
+                        available_update,
+                        installed_apps,
+                    );
                     if recording && let Some(hint) = &self.capture_hint {
                         ui.label(RichText::new(hint).weak().small());
                     }
@@ -1732,6 +1763,10 @@ impl AppModel {
                 }
                 if self.settings.take_open_weather() {
                     self.open_view(View::Weather);
+                }
+                if self.settings.take_pick_ignored_app() && !self.picking_file {
+                    self.picking_file = true;
+                    self.effects.push(Effect::PickIgnoredApp);
                 }
                 if let Some(action) = self.settings.take_update_action() {
                     match action {

@@ -185,6 +185,7 @@ fn main() -> eframe::Result {
         config.settings.clipboard_max_item_bytes,
         config.settings.clipboard_source,
         config.settings.clipboard_capture,
+        config.settings.clipboard_ignored_apps.clone(),
         Wake::new(event_tx.clone(), ctx.clone(), shutting_down.clone()),
     ) {
         Ok(worker) => worker,
