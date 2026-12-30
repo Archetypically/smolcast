@@ -1794,12 +1794,15 @@ waits in `recv_timeout` between checks (no wakeups while idle, §1.4); with the
 setting off, or in a debug build, it waits on requests only. `update.json`
 holds `last_check_ms`, `last_check_failed` and `skipped`; unreadable state
 starts over. An automatic check does not offer a skipped version and fails
-silently; "Check for Updates" (a root command) ignores the skip and reports
-"latest version" or the failure as a notice.
+silently; "Check for Updates" (a root command, and the "Check for updates"
+button in Settings) ignores the skip and reports "latest version" or the
+failure as a notice.
 
 Offer. The model keeps the newest offer and shows it under the root list when
 the query is empty: "smolcast X is available (you have Y)." with Install and
-Restart, What's New (the release page) and Skip This Version.
+Restart, What's New (the release page) and Skip This Version. Settings also
+shows the available version beside its "Check for updates" button with Install
+and Restart (disabled while the form has unsaved edits) and What's New.
 
 Install. Download the `.sha256` (≤ 4 KiB) and the exe (≤ its listed size),
 require the exact size and a matching SHA-256 (`BCryptHash`), write
@@ -1868,7 +1871,8 @@ MSIX. When packaged:
 - No self-update: the host starts no `UpdateWorker`, the root list has no
   "Check for Updates" (`builtin_commands(false)`), and Settings shows "The
   Microsoft Store keeps smolcast up to date" in place of the
-  `check_for_updates` checkbox. The setting is kept and ignored.
+  `check_for_updates` checkbox and manual check button. The setting is kept
+  and ignored.
 - Login registration (§12.7) goes through the manifest's `windows.startupTask`
   extension, `TaskId="smolcast"`, declared `Enabled="false"`.
   `autostart::reconcile` reads `StartupTask::State`: enabled calls

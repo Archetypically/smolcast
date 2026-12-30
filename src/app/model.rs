@@ -46,7 +46,7 @@ use super::motion;
 use super::notice::{Notice, NoticeStore, Severity, op};
 use super::report_view::ReportView;
 use super::script_view::ScriptView;
-use super::settings_view::SettingsView;
+use super::settings_view::{SettingsView, UpdateAction as SettingsUpdateAction};
 use super::snippet_view::SnippetView;
 use super::theme;
 use super::weather_view::WeatherView;
@@ -155,9 +155,9 @@ pub enum UpdateRequest {
     Skip(Version),
 }
 
-/// What the updater is doing, for the root view's update row.
+/// What the updater is doing, for the root view's update row and Settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum UpdateStatus {
+pub enum UpdateStatus {
     Idle,
     Checking,
     Installing,
@@ -728,7 +728,7 @@ impl AppModel {
     }
 
     fn on_update_checked(&mut self, manual: bool, outcome: CheckOutcome) {
-        if self.update_status == UpdateStatus::Checking {
+        if manual && self.update_status == UpdateStatus::Checking {
             self.update_status = UpdateStatus::Idle;
         }
         match outcome {
@@ -752,6 +752,14 @@ impl AppModel {
                     .push(Notice::new(Severity::Warning, op::UPDATE, message));
             }
             CheckOutcome::Failed(_) => {}
+        }
+    }
+
+    fn install_update(&mut self, update: Update) {
+        if self.update_status == UpdateStatus::Idle {
+            self.update_status = UpdateStatus::Installing;
+            self.effects
+                .push(Effect::Update(UpdateRequest::Install(update)));
         }
     }
 
@@ -804,9 +812,8 @@ impl AppModel {
             skip = ui.button("Skip This Version").clicked();
         });
         if install {
-            self.update_status = UpdateStatus::Installing;
-            self.effects
-                .push(Effect::Update(UpdateRequest::Install(update.clone())));
+            let update = update.clone();
+            self.install_update(update);
         } else if skip {
             self.effects
                 .push(Effect::Update(UpdateRequest::Skip(version.clone())));
@@ -1702,8 +1709,11 @@ impl AppModel {
             View::Settings => {
                 let recording = self.recording && self.record_target == RecordTarget::Settings;
                 let city = self.config.weather.as_ref().map(|w| w.city.as_str());
+                let update_status = self.update_status;
+                let available_update = self.update.as_ref();
                 theme::inset(ui, |ui| {
-                    self.settings.ui(ui, recording, city);
+                    self.settings
+                        .ui(ui, recording, city, update_status, available_update);
                     if recording && let Some(hint) = &self.capture_hint {
                         ui.label(RichText::new(hint).weak().small());
                     }
@@ -1722,6 +1732,21 @@ impl AppModel {
                 }
                 if self.settings.take_open_weather() {
                     self.open_view(View::Weather);
+                }
+                if let Some(action) = self.settings.take_update_action() {
+                    match action {
+                        SettingsUpdateAction::Check => self.check_for_updates(),
+                        SettingsUpdateAction::Install => {
+                            if let Some(update) = self.update.clone() {
+                                self.install_update(update);
+                            }
+                        }
+                        SettingsUpdateAction::OpenNotes => {
+                            if let Some(update) = &self.update {
+                                crate::win::shell::open_uri(update.page_url.clone());
+                            }
+                        }
+                    }
                 }
             }
         }

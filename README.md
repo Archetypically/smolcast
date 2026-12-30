@@ -53,7 +53,7 @@ Releases are not code-signed yet, so Windows SmartScreen may warn about the firs
 3. Type `clipboard`, `emoji`, `symbols`, `snippets`, `files`, `weather` or `settings` to open those views; **Esc** or **Backspace** on an empty search goes back.
 4. Right-click any entry to add it to your favorites or hide it. The menu also runs programs as administrator.
 
-The footer always shows what Enter will do. The tray icon has Open, Refresh and Quit. **About smolcast** shows the version and credits, **Check for Updates** asks for a new release right away, and **Report a Bug** opens a GitHub issue filled in with your version and Windows build (and, if you tick it, the last crash report).
+The footer always shows what Enter will do. The tray icon has Open, Refresh and Quit. **About smolcast** shows the version and credits, **Check for Updates** (also in **Settings**) asks for a new release right away, and **Report a Bug** opens a GitHub issue filled in with your version and Windows build (and, if you tick it, the last crash report).
 
 ## Configuration
 
