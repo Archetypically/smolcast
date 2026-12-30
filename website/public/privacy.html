@@ -31,7 +31,7 @@
     <title>Privacy · smolcast</title>
     <meta
       name="description"
-      content="smolcast collects nothing. What the Windows app keeps on your PC (five files), the one daily update check it makes, and what this website records (Google Analytics only)."
+      content="smolcast collects nothing. What the Windows app keeps on your PC (a few files), the one daily update check it makes, the weather it asks for if you add a city, and what this website records (Google Analytics only)."
     />
     <link rel="canonical" href="https://smolcast.evanlee.engineer/privacy" />
     <link rel="alternate" type="text/markdown" href="https://smolcast.evanlee.engineer/privacy.md" />
@@ -43,7 +43,7 @@
     <meta property="og:title" content="smolcast collects nothing" />
     <meta
       property="og:description"
-      content="What the app keeps on your PC, the one request it makes on its own, and what this website records."
+      content="What the app keeps on your PC, the requests it makes and when, and what this website records."
     />
     <meta property="og:image" content="https://smolcast.evanlee.engineer/og/privacy.png" />
     <meta property="og:image:type" content="image/png" />
@@ -57,7 +57,7 @@
     <meta name="twitter:title" content="smolcast collects nothing" />
     <meta
       name="twitter:description"
-      content="What the app keeps on your PC, the one request it makes on its own, and what this website records."
+      content="What the app keeps on your PC, the requests it makes and when, and what this website records."
     />
     <meta name="twitter:image" content="https://smolcast.evanlee.engineer/og/privacy.png" />
     <meta
@@ -74,9 +74,9 @@
             "@id": "https://smolcast.evanlee.engineer/privacy",
             "url": "https://smolcast.evanlee.engineer/privacy",
             "name": "smolcast privacy",
-            "description": "What the smolcast app keeps on your PC, the one request it makes on its own, and what its website records.",
+            "description": "What the smolcast app keeps on your PC, the requests it makes and when, and what its website records.",
             "datePublished": "2026-10-23",
-            "dateModified": "2026-10-23",
+            "dateModified": "2026-12-29",
             "isPartOf": { "@id": "https://smolcast.evanlee.engineer/#website" },
             "about": { "@id": "https://smolcast.evanlee.engineer/#app" },
             "author": { "@id": "https://smolcast.evanlee.engineer/#author" }
@@ -127,11 +127,11 @@
         </ol>
         <h1>smolcast collects nothing.</h1>
         <p class="lead">
-          Your stuff stays on your PC. The app makes one request a day, an update check you can switch off. This site
-          uses Google Analytics to count visits.
+          Your stuff stays on your PC. The app makes one request a day, an update check you can switch off. It asks for
+          weather only if you add a city. This site uses Google Analytics to count visits.
         </p>
         <p class="stamp">
-          <span class="tag">Updated <time datetime="2026-10-23">23 Oct 2026</time></span>
+          <span class="tag">Updated <time datetime="2026-12-29">29 Dec 2026</time></span>
         </p>
       </header>
 
@@ -140,7 +140,8 @@
           <span class="figure">0</span><span>Accounts, trackers, telemetry or crash reports sent</span>
         </li>
         <li class="card">
-          <span class="figure">1</span><span>Request a day: the update check, with an off switch</span>
+          <span class="figure">1</span
+          ><span>Request a day: the update check, with an off switch. Weather is off until you add a city</span>
         </li>
         <li class="card">
           <span class="figure">0</span><span>Analytics on the app (the website uses Google Analytics)</span>
@@ -148,11 +149,12 @@
       </ul>
 
       <section class="doc-section" aria-labelledby="files-title">
-        <h2 id="files-title">Five files and a folder, all yours</h2>
+        <h2 id="files-title">A few files and a folder, all yours</h2>
         <p>Everything lives in your own Windows profile. Delete the two <code>smolcast</code> folders and it’s gone.</p>
         <ul class="files">
           <li>
-            <code>%APPDATA%\smolcast\config.toml</code><span>Your settings, scripts, snippets and quicklinks</span>
+            <code>%APPDATA%\smolcast\config.toml</code
+            ><span>Your settings, scripts, snippets, quicklinks and weather city</span>
           </li>
           <li><code>%APPDATA%\smolcast\favorites.json</code><span>The results you pinned</span></li>
           <li><code>%APPDATA%\smolcast\hidden.json</code><span>The results you hid</span></li>
@@ -168,6 +170,10 @@
             ><span>When it last checked, and any version you skipped</span>
           </li>
           <li>
+            <code>%LOCALAPPDATA%\smolcast\weather.json</code
+            ><span>Only with a city: its last forecast. Removing the city deletes it</span>
+          </li>
+          <li>
             <code>%LOCALAPPDATA%\smolcast\crash.log</code
             ><span>Only after a crash: the version, Windows build and error. Kept small, never sent</span>
           </li>
@@ -180,7 +186,7 @@
 
       <section class="doc-section" aria-labelledby="net-title">
         <h2 id="net-title">What leaves, and when</h2>
-        <div class="cards three">
+        <div class="cards">
           <article class="card">
             <h3>The update check</h3>
             <p class="by"><span class="status part">Automatic, once a day</span></p>
@@ -195,6 +201,19 @@
               Off switch: <strong>Check GitHub for a new version once a day</strong> in settings, or
               <code>check_for_updates = false</code>.
             </p>
+          </article>
+          <article class="card">
+            <h3>Weather</h3>
+            <p class="by"><span class="status part">Off until you add a city</span></p>
+            <p>
+              Searching for a city sends what you typed to <code>open-meteo.com</code> when you press Enter. Once you
+              add one, opening the palette asks for its forecast if the last one is 15 minutes old. That sends the
+              city’s coordinates and smolcast’s version. smolcast never looks up where you are. Open-Meteo sees your IP
+              and keeps request logs for 90 days (<a href="https://open-meteo.com/en/terms"
+                >Open-Meteo’s terms and privacy</a
+              >).
+            </p>
+            <p>Off switch: <strong>Remove City</strong> in the Weather view.</p>
           </article>
           <article class="card">
             <h3>Only when you ask</h3>
@@ -261,7 +280,7 @@
       <footer class="footnotes" id="changes" aria-labelledby="changes-title">
         <h2 id="changes-title">Changes and contact</h2>
         <p>
-          Last updated <time datetime="2026-10-23">23 October 2026</time>. Every earlier version is in
+          Last updated <time datetime="2026-12-29">29 December 2026</time>. Every earlier version is in
           <a href="https://github.com/Archetypically/smolcast/commits/main/website/public/privacy.html"
             >the project’s history</a
           >, and since smolcast is open source, you can check all of this against

@@ -32,6 +32,7 @@ use crate::core::favorites::Favorites;
 use crate::core::hidden::Hidden;
 use crate::core::history::{Payload, decode_record};
 use crate::core::usage::Usage;
+use crate::core::weather::Forecast;
 use crate::win::{known_folder, wide_path};
 
 /// Temp files older than this are leftovers from a crashed write (§10.5).
@@ -57,6 +58,8 @@ pub struct StatePaths {
     /// `%LOCALAPPDATA%\smolcast\update.json`: when updates were last
     /// checked and any skipped version (§13).
     pub update_state: PathBuf,
+    /// `%LOCALAPPDATA%\smolcast\weather.json`: the last forecast (§17).
+    pub weather: PathBuf,
     /// `%LOCALAPPDATA%\smolcast\crash.log`: panics, newest last (§14).
     pub crash_log: PathBuf,
 }
@@ -72,6 +75,7 @@ impl StatePaths {
             usage: local.join("usage.json"),
             clipboard_dir: local.join("clipboard"),
             update_state: local.join("update.json"),
+            weather: local.join("weather.json"),
             crash_log: local.join("crash.log"),
         })
     }
@@ -239,6 +243,12 @@ pub fn load_hidden(path: &Path) -> (Stored<Hidden>, Option<Notice>) {
     )
 }
 
+/// The last forecast, or `None` when there is none to read. It is a cache:
+/// the next summon asks again.
+pub fn load_forecast(path: &Path) -> Option<Forecast> {
+    serde_json::from_slice(&fs::read(path).ok()?).ok()
+}
+
 /// Missing means empty and writable. A file that does not decode is renamed
 /// to `<stem>.corrupt-<unix_ms>.json` and replaced by empty state. A file
 /// that cannot be read (locked, access denied) or moved aside is never
@@ -354,6 +364,8 @@ enum WriterCommand {
     Favorites(Vec<u8>),
     /// The whole hidden-entries document; the newest queued one wins.
     Hidden(Vec<u8>),
+    /// The last forecast to keep, or `None` to delete the file.
+    Forecast(Option<Vec<u8>>),
     Clipboard(ClipboardStoreCommand),
     Shutdown,
 }
@@ -392,6 +404,11 @@ impl StateWriter {
         let _ = self.tx.send(WriterCommand::Hidden(bytes));
     }
 
+    /// Keep the last forecast, or forget it with `None` (§17).
+    pub fn save_forecast(&self, bytes: Option<Vec<u8>>) {
+        let _ = self.tx.send(WriterCommand::Forecast(bytes));
+    }
+
     pub fn clipboard(&self, command: ClipboardStoreCommand) {
         let _ = self.tx.send(WriterCommand::Clipboard(command));
     }
@@ -421,11 +438,13 @@ fn writer_main(rx: Receiver<WriterCommand>, paths: StatePaths, wake: Wake) {
         clipboard_dir,
         favorites: favorites_path,
         hidden: hidden_path,
+        weather: weather_path,
         ..
     } = paths;
     remove_stale_temps(&usage_path);
     remove_stale_temps(&favorites_path);
     remove_stale_temps(&hidden_path);
+    remove_stale_temps(&weather_path);
     let mut written_generation = 0u64;
     while let Ok(first) = rx.recv() {
         let mut newest: Option<(u64, Vec<u8>)> = None;
@@ -441,6 +460,13 @@ fn writer_main(rx: Receiver<WriterCommand>, paths: StatePaths, wake: Wake) {
                 }
                 WriterCommand::Favorites(bytes) => favorites = Some(bytes),
                 WriterCommand::Hidden(bytes) => hidden = Some(bytes),
+                // A lost cache write only means asking again after a restart.
+                WriterCommand::Forecast(Some(bytes)) => {
+                    let _ = atomic_write(&weather_path, &bytes);
+                }
+                WriterCommand::Forecast(None) => {
+                    let _ = fs::remove_file(&weather_path);
+                }
                 // Clipboard operations are not coalesced: each runs in order.
                 WriterCommand::Clipboard(command) => {
                     clipboard_store(&clipboard_dir, command, &wake)

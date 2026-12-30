@@ -203,6 +203,26 @@ sizes and layout do not change with it, and monospace text keeps egui's font.
   height. The card is selected first; Enter pastes the result (the footer
   reads "Paste Answer"). Fill: control at rest, hover fill on hover,
   selection fill and pip when selected.
+- **Weather card** (`WeatherView::card`, on `list::card` like the calculator's).
+  While a city is set it leads the empty root list, above the "Favorites" or
+  "Suggestions" header, and takes two list rows. Left: the weather icon, the
+  temperature at 1.6× the search size, then the condition over the city. Right:
+  the day's high and low over the credit, in small text. Its gray text is a
+  fifth closer to the text color, for 4.5:1 on the card's fill. The first entry
+  below it stays the selected one; Up reaches the card.
+- **Weather view.** One dominant number: the temperature at 2.4× the search
+  size, beside its icon, with the condition, city and age, and "Feels like",
+  "Humidity" and "Wind" on the right. Under it a strip of nine hours, where the
+  chosen one has the selection fill (it glides, as in lists) and fills the top
+  of the view; then five days, with the low in gray and the high in the text
+  color. The last row has °F and °C, Change City, Remove City and the credit.
+  The city search is a list of result rows under a "Cities" header.
+- **Weather icons** (`weather_icon`). Painted strokes on a 24-unit grid in the
+  text color, with a sun by day and a moon by night. No color, no emoji, and
+  nothing falls or drifts: a looping sky is out (decision 046).
+- **Credit link** (`weather_view::credit_link`). "Weather data by
+  Open-Meteo.com" in small gray text with a thin underline, wherever its data
+  shows. The license asks for it, so it stays legible.
 - **Row icons.** Use the program's real icon wherever one exists. For
   applications, it comes from the Start Menu shortcut or the packaged app. For
   scripts, it comes from the interpreter executable, with bare names such as

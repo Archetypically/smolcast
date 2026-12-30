@@ -174,7 +174,7 @@
                 "name": "Does smolcast collect any data?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "No. There is no telemetry and no account. The only request it makes on its own is a daily check of its GitHub releases, which sends nothing beyond its version, and you can turn it off with check_for_updates."
+                  "text": "No. There is no telemetry and no account. The only request it makes on its own is a daily check of its GitHub releases, which sends nothing beyond its version, and you can turn it off with check_for_updates. Weather is off until you add a city; then opening the palette asks Open-Meteo for that city's forecast."
                 }
               },
               {
@@ -696,6 +696,7 @@
             ><kbd class="cap">↑</kbd> or <kbd class="cap">↓</kbd>, and they rank higher as you type.
           </li>
           <li><b>Hide entries.</b> Take anything out of the list, and bring it back from Manage Hidden Entries.</li>
+          <li><b>Weather.</b> Add a city and its forecast leads the list. Off until you do.</li>
           <li><b>Forgiving.</b> Dismiss by accident and it comes back as you left it for 30 seconds.</li>
           <li><b>Self-updating.</b> Checks for a release once a day, installs in place when you say so.</li>
           <li>
@@ -832,6 +833,10 @@
             The only request smolcast makes on its own is a daily check of its GitHub releases, which sends nothing
             about you beyond smolcast’s version. Turn it off with
             <code>check_for_updates</code>.
+          </p>
+          <p>
+            Weather is off until you add a city. Then opening the palette asks Open-Meteo for that city’s forecast, and
+            removing the city stops it.
           </p>
           <p>
             Web searches and quicklinks open in your browser only when you choose them, and file search uses the Windows
@@ -979,7 +984,8 @@ task build-release</code></pre>
             <p>
               No. There is no telemetry and no account. The only request it makes on its own is a daily check of its
               GitHub releases, which sends nothing beyond its version, and you can turn it off with
-              <code>check_for_updates</code>. <a href="/privacy">Read the privacy policy</a>.
+              <code>check_for_updates</code>. Weather is off until you add a city; then opening the palette asks
+              Open-Meteo for that city’s forecast. <a href="/privacy">Read the privacy policy</a>.
             </p>
           </div>
           <div>

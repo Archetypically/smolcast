@@ -43,8 +43,9 @@ Store app fails with `ERROR_NO_ASSOCIATION`.
 ## Rationale
 
 The shell's own "Run as administrator" matched these rules for all 162 Start
-Menu shortcuts and 6 packaged apps on CI's Windows Server 2025 runner. The extensions are the types with a `runas` key in the
-registry. Ctrl+Shift+Enter is what the Start menu uses.
+Menu shortcuts and 6 packaged apps on CI's Windows Server 2025 runner. The
+extensions are the types with a `runas` key in the registry. Ctrl+Shift+Enter
+is what the Start menu uses.
 
 ## Consequences
 

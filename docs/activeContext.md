@@ -294,6 +294,19 @@ Windows check: sharp at 100/150/200%, legible in light, dark, high contrast and
 every theme, aligned with the 16-point gutter, footer height unchanged, and
 the "hotkey conflict" message fits beside it.
 
+## Weather (2026-12-29), CI-verified only
+
+Decision 046, plan §17, issue #44: a "Weather" command finds a city through
+Open-Meteo and shows its forecast, and a card with the current weather leads
+the empty root list while a city is set. Off, with no request, until then.
+`tests/weather.rs` runs it from a seeded forecast on CI's runner and uploads
+pictures (`weather-screens`). The published film, the website's palette and the
+privacy page's social card do not show it (`task web:render`). Windows check:
+Mica behind the card and the hour strip, 100/150/200%, every theme, high
+contrast; a long city name; a city search and a forecast with the network off,
+then back on; °C and 24-hour labels under a non-US Windows region; a forecast
+older than an hour after sleep; idle CPU 0 with a city set.
+
 ## Pending Windows checks
 
 - Installed programs (decision 027, linted for GNU only): Overwatch and

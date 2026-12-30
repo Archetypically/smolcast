@@ -145,6 +145,12 @@ fn main() -> eframe::Result {
     startup_notices.extend(favorites_notice);
     let (hidden, hidden_notice) = persistence::load_hidden(&paths.hidden);
     startup_notices.extend(hidden_notice);
+    // The last forecast shows at once on the first summon (plan §17). With no
+    // city there is nothing to show, and nothing is read.
+    let forecast = config
+        .weather
+        .as_ref()
+        .and_then(|_| persistence::load_forecast(&paths.weather));
     if crash_log::take_unseen(&paths.crash_log) {
         startup_notices.push(Notice::new(
             Severity::Warning,
@@ -221,7 +227,8 @@ fn main() -> eframe::Result {
                 force_visible,
                 mica,
                 report,
-            );
+            )
+            .with_forecast(forecast);
             let app = EframeApp::build(
                 cc,
                 model,

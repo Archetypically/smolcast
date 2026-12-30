@@ -34,6 +34,8 @@ Shipped or in verification:
   (no index of smolcast's own), from a "Search Files" view and a fallback row.
 - **Self-update**: a daily check of the project's GitHub releases (a setting),
   installed in place on request.
+- **Weather**: the forecast for a city you add, from Open-Meteo, with a card
+  over the empty root list. Off until then (decision 046).
 - **Polish**: tray icon, start at login, Raycast-style look, Mica, palette and
   text size settings.
 
@@ -47,10 +49,15 @@ keyboard hook).
   needs none of it.
 - AI features and window management.
 - Network-dependent features in the core: currency conversion, online
-  dictionaries, favicon fetching. The one exception is the update check
-  (decision 019): one request a day to GitHub's release API, off with a
-  setting, carrying no user data. The Microsoft Store build makes none: the
-  Store updates it (decision 040).
+  dictionaries, favicon fetching. The exceptions:
+  - The update check (decision 019): one request a day to GitHub's release
+    API, off with a setting, carrying no user data. The Microsoft Store build
+    makes none: the Store updates it (decision 040).
+  - Weather (decision 046): off until the user adds a city. Then a forecast
+    request to Open-Meteo, carrying the city's coordinates, when the palette
+    is summoned and the last forecast is at least 15 minutes old.
+  - Stock tickers (issue #45, approved, not built): off until the user adds
+    a ticker.
 
 Out of scope until there is a measured or explicit need: OCR, automatic
 password/secret detection, directory watchers, an app index cache,

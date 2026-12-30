@@ -226,10 +226,13 @@ pub enum Command {
     ReportBug,
     /// Lists hidden entries to unhide (§6.3).
     HiddenEntries,
+    /// The forecast for the city the user added, or the search to add one
+    /// (§17).
+    Weather,
 }
 
 impl Command {
-    pub const ALL: [Command; 12] = [
+    pub const ALL: [Command; 13] = [
         Command::ClipboardHistory,
         Command::Emoji,
         Command::Snippets,
@@ -242,6 +245,7 @@ impl Command {
         Command::CheckForUpdates,
         Command::ReportBug,
         Command::HiddenEntries,
+        Command::Weather,
     ];
 
     pub fn title(self) -> &'static str {
@@ -258,6 +262,7 @@ impl Command {
             Command::CheckForUpdates => "Check for Updates",
             Command::ReportBug => "Report a Bug",
             Command::HiddenEntries => "Manage Hidden Entries",
+            Command::Weather => "Weather",
         }
     }
 
@@ -272,6 +277,7 @@ impl Command {
             Command::CheckForUpdates => &["Update smolcast"],
             Command::ReportBug => &["Send Feedback", "File an Issue", "Bug Report"],
             Command::HiddenEntries => &["Unhide", "Hidden Apps", "Show Hidden"],
+            Command::Weather => &["Forecast", "Temperature"],
             _ => &[],
         }
     }
@@ -291,6 +297,7 @@ impl Command {
             Command::CheckForUpdates => "check-for-updates",
             Command::ReportBug => "report-bug",
             Command::HiddenEntries => "hidden-entries",
+            Command::Weather => "weather",
         }
     }
 

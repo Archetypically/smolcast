@@ -85,7 +85,10 @@ desktop screenshot. It only runs with `--ignored` and
 grows slow, make it a release `example`). After it, the setup walk-through
 (`tests/setup.rs`, plan §16) installs and uninstalls through the first-run
 setup under the same opt-in, and uploads a picture of each page in both
-themes as the `setup-screens` artifact, pass or fail. New
+themes as the `setup-screens` artifact, pass or fail. The weather
+walk-through (`tests/weather.rs`, plan §17) does the same for weather, from a
+forecast it writes itself, with no network (`weather-screens`). The two share
+`tests/common/`. New
 tests default to this level, not unit tests. CI passing is not runtime
 acceptance: each milestone's Windows smoke gate (§12) is.
 
