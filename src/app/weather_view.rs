@@ -310,20 +310,13 @@ impl WeatherView {
             self.search.enter = enter;
             return false;
         }
-        let (unit, remove) = ui.input_mut(|i| {
-            (
-                i.consume_key(Modifiers::COMMAND, Key::U),
-                // On Windows egui reads Shift+Delete as Cut and sends no key.
-                i.modifiers.shift && i.events.contains(&egui::Event::Cut),
-            )
-        });
-        if unit {
+        if ui.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::U)) {
             self.set_units(match self.units() {
                 Units::Fahrenheit => Units::Celsius,
                 Units::Celsius => Units::Fahrenheit,
             });
         }
-        if remove {
+        if list::consume_shift_delete(ui) {
             self.save(None);
         }
         // A button reached with Tab keeps its own Enter and arrows.

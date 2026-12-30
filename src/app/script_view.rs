@@ -499,7 +499,7 @@ impl ScriptView {
     }
 
     fn list_keys(&mut self, ui: &mut egui::Ui, run_enabled: bool) {
-        let (down, up, with_args, enter, track, edit, untrack) = ui.input_mut(|i| {
+        let (down, up, with_args, enter, track, edit) = ui.input_mut(|i| {
             (
                 i.consume_key(Modifiers::NONE, Key::ArrowDown),
                 i.consume_key(Modifiers::NONE, Key::ArrowUp),
@@ -509,7 +509,6 @@ impl ScriptView {
                 i.consume_key(Modifiers::NONE, Key::Enter),
                 i.consume_key(Modifiers::COMMAND, Key::N),
                 i.consume_key(Modifiers::COMMAND, Key::E),
-                i.consume_key(Modifiers::SHIFT, Key::Delete),
             )
         });
         self.cursor.step(self.results.len(), down, up);
@@ -521,7 +520,7 @@ impl ScriptView {
             self.start_track();
         } else if edit {
             self.edit_selected();
-        } else if untrack {
+        } else if list::consume_shift_delete(ui) {
             self.ask_untrack();
         }
     }
