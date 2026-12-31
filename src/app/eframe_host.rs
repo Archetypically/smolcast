@@ -346,7 +346,7 @@ impl EframeApp {
         theme::install(ctx, look);
         motion::set_reduced(ctx, look.reduced_motion);
         if self.applied_look.is_none_or(|(applied, _)| applied != size) {
-            ctx.send_viewport_cmd(ViewportCommand::InnerSize(theme::window_size(size)));
+            resize(ctx, self.palette_window.as_ref(), theme::window_size(size));
         }
         self.applied_look = Some((size, look));
     }
@@ -921,7 +921,7 @@ impl eframe::App for EframeApp {
                 })
                 .inner;
             let base = theme::window_size(self.model.config().settings.palette_size);
-            let resized = fit_height(&ctx, content_height, base.y);
+            let resized = fit_height(&ctx, self.palette_window.as_ref(), content_height, base);
             self.advance_reveal(&ctx, resized);
         } else if let Some(window) = &self.palette_window {
             // A fast-path show the model did not follow (it dropped the
@@ -956,11 +956,19 @@ impl eframe::App for EframeApp {
     }
 }
 
-/// Grow the palette to fit its content (§12.7): notices and the hotkey
-/// recovery UI can exceed the base height. Never shrinks below the base, so
-/// typing does not make the window jump, and never exceeds most of the monitor.
-/// Returns whether a resize was requested.
-fn fit_height(ctx: &Context, wanted: f32, base: f32) -> bool {
+/// Grow the palette to fit its content (§12.7): notices, the hotkey recovery
+/// UI and Settings can exceed the base height. Never shrinks below the base,
+/// so typing does not make the window jump, and never exceeds most of the
+/// monitor (Settings scrolls past that). Returns whether a resize was
+/// requested.
+/// The width is always the base's: egui's idea of the current size lags a
+/// resize by a frame, so a new `palette_size` would otherwise lose its width.
+fn fit_height(
+    ctx: &Context,
+    window: Option<&PaletteWindow>,
+    wanted: f32,
+    base: egui::Vec2,
+) -> bool {
     let (current, monitor) = ctx.input(|i| {
         let info = i.viewport();
         (info.inner_rect.map(|r| r.size()), info.monitor_size)
@@ -969,12 +977,24 @@ fn fit_height(ctx: &Context, wanted: f32, base: f32) -> bool {
         return false;
     };
     let max = monitor.map_or(f32::INFINITY, |m| m.y * 0.85);
-    let height = wanted.ceil().clamp(base, max.max(base));
+    let height = wanted.ceil().clamp(base.y, max.max(base.y));
     let resize = (height - current.y).abs() >= 1.0;
     if resize {
-        ctx.send_viewport_cmd(ViewportCommand::InnerSize(egui::vec2(current.x, height)));
+        self::resize(ctx, window, egui::vec2(base.x, height));
     }
     resize
+}
+
+/// Give the palette an inner size of `size` points, re-centered on its
+/// monitor in the same move (§12.7), so a palette that grows or changes
+/// shape sits where a summon would put it. Without the window handle the
+/// size alone is set and the top-left corner stays.
+fn resize(ctx: &Context, window: Option<&PaletteWindow>, size: egui::Vec2) {
+    let physical = (size * ctx.pixels_per_point()).round();
+    let moved = window.is_some_and(|w| w.resize_centered(physical.x as i32, physical.y as i32));
+    if !moved {
+        ctx.send_viewport_cmd(ViewportCommand::InnerSize(size));
+    }
 }
 
 /// Apply a form edit to the file's current text and write it atomically.
