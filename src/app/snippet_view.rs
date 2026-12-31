@@ -601,7 +601,8 @@ fn row_ui(ui: &mut egui::Ui, snippet: &Snippet, state: list::RowState) -> egui::
         state,
         &snippet.name,
         |ui| {
-            ui.label("📝");
+            // QuickNote, as the Search Snippets command (decision 023).
+            theme::glyph(ui, theme::Glyph::new('\u{E70B}', "📝"), theme::ICON_SLOT);
         },
         |ui| {
             if let Some(keyword) = &snippet.keyword {

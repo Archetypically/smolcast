@@ -341,11 +341,14 @@ palette is idle.
 - **Write key names out.** Use "Enter", "Esc" and "Ctrl", not `↵` or `⌘`.
   Windows keyboards print the names, and the fallback fonts lack some arrow
   glyphs.
-- **Draw icons, don't type them.** If a symbol is not certain to be in Segoe
-  UI or Segoe UI Emoji, paint it with the painter instead of using a text
-  glyph. The existing command glyphs (📋 😀 📝 ✏ ⚙ ▶) are covered by those fonts.
-  Built-in row icons are Windows icon-font glyphs (decision 023), with these
-  emoji only as fallbacks.
+- **Draw icons, don't type them.** Text renders in the `font` setting's
+  family, then Segoe UI; egui 0.37 bundles no emoji or symbol font (its
+  `monochrome_emoji_fonts` feature is off for size), so an emoji or a symbol
+  such as ▾ typed into a label draws as a missing-character box. Paint it, or
+  use a Windows icon-font glyph through `theme::glyph` (decision 023): every
+  row icon does, the clipboard, snippet and script rows included, with emoji
+  only as fallbacks where the icon font is missing. Menu buttons paint
+  ComboBox's arrow.
 - **One content edge.** Text, icons, buttons and fields start and end on the
   16-point gutter in every section and view. Only row and cell fills reach
   out to the 8-point body margin. Body content that is not a row goes inside

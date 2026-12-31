@@ -1029,7 +1029,9 @@ fn app_list_picker(
         let button = ui.horizontal(|ui| {
             let btn = ui.add_sized(
                 [COMBO_WIDTH, ui.spacing().interact_size.y],
-                egui::Button::new(summary).right_text("▾").truncate(),
+                egui::Button::new(summary)
+                    .right_text(down_arrow(ui))
+                    .truncate(),
             );
             if let Some(pick_app) = pick_app
                 && ui
@@ -1163,6 +1165,23 @@ fn app_list_picker(
             );
         }
     });
+}
+
+/// The drop-down arrow a ComboBox paints, as an atom for a button that
+/// opens a menu like one. Painted, not typed: egui 0.37 no longer bundles the
+/// fonts that had "▾" (DESIGN.md, Rules).
+fn down_arrow(ui: &egui::Ui) -> egui::Atom<'static> {
+    egui::Atom::paint(egui::Vec2::splat(ui.spacing().icon_width), |ui, args| {
+        let rect = egui::Rect::from_center_size(
+            args.rect.center(),
+            egui::vec2(args.rect.width() * 0.7, args.rect.height() * 0.45),
+        );
+        ui.painter().add(egui::Shape::rotated_triangle(
+            rect,
+            0.0,
+            args.fallback_text_color,
+        ));
+    })
 }
 
 fn app_label<'a>(entry: &'a str, installed_apps: &'a [InstalledAppOption]) -> &'a str {

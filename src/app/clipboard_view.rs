@@ -20,7 +20,8 @@ use crate::core::request_cache::RequestCache;
 use crate::win::clipboard::{ClipboardCommand, ClipboardError, WindowsContent, WindowsSnapshot};
 use crate::win::persistence::{ClipboardStoreCommand, LoadedEntry, unix_ms_now};
 
-use super::{list, theme};
+use super::list;
+use super::theme::{self, Glyph};
 
 /// Thumbnail textures kept alive (§7.5: about 8 MiB RGBA worst case).
 const THUMBNAIL_CACHE_CAP: usize = 32;
@@ -839,6 +840,13 @@ fn preview_ui(
     }
 }
 
+// Windows icon-font glyphs (decision 023), with emoji only where the font is
+// missing: egui 0.37 no longer bundles an emoji font, so typed emoji drew as
+// missing-character boxes.
+const GLYPH_TEXT: Glyph = Glyph::new('\u{E8A5}', "📄"); // Document
+const GLYPH_IMAGE: Glyph = Glyph::new('\u{EB9F}', "🖼"); // Photo2
+const GLYPH_OTHER: Glyph = Glyph::new('\u{E7B8}', "📦"); // Package
+
 fn row_ui(ui: &mut egui::Ui, row: &Row<'_>, state: list::RowState, now: i64) -> egui::Response {
     let (glyph, text) = match &row.content {
         RowContent::Text(text) => {
@@ -852,10 +860,12 @@ fn row_ui(ui: &mut egui::Ui, row: &Row<'_>, state: list::RowState, now: i64) -> 
             if chars.next().is_some() || lines.next().is_some() {
                 shown.push('…');
             }
-            ("📄", shown)
+            (GLYPH_TEXT, shown)
         }
-        RowContent::Image { width, height, .. } => ("🖼", format!("Image {width} × {height}")),
-        RowContent::Other => ("📦", "Other content".to_owned()),
+        RowContent::Image { width, height, .. } => {
+            (GLYPH_IMAGE, format!("Image {width} × {height}"))
+        }
+        RowContent::Other => (GLYPH_OTHER, "Other content".to_owned()),
     };
     let age = relative_age(now, row.captured_at_ms);
     list::row(
@@ -863,7 +873,7 @@ fn row_ui(ui: &mut egui::Ui, row: &Row<'_>, state: list::RowState, now: i64) -> 
         state,
         &text,
         |ui| {
-            ui.label(glyph);
+            theme::glyph(ui, glyph, theme::ICON_SLOT);
         },
         |ui| {
             ui.label(RichText::new(age).weak().small());
