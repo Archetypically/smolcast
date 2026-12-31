@@ -934,7 +934,8 @@ fn row_ui(ui: &mut egui::Ui, script: &ScriptConfig, state: list::RowState) -> eg
         state,
         &script.name,
         |ui| {
-            ui.label("⌨");
+            // CommandPrompt, as the Manage Scripts command (decision 023).
+            theme::glyph(ui, theme::Glyph::new('\u{E756}', "⌨"), theme::ICON_SLOT);
         },
         |ui| {
             let language = script_file::language(script);
