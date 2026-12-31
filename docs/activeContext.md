@@ -131,10 +131,6 @@ with the homepage; awesome-list PRs (Windows apps, Rust GUI); Show HN,
 r/Windows, r/rust, Product Hunt linking the site; the GitHub repo's website
 field; a link from evanlee.engineer; a note to Tinycast's author.
 
-## Comparison facts in Jsonnet (2026-11-02), on main, not deployed
-
-Decision 043: comparison facts live in `website/scripts/compare.jsonnet` (`scripts/compare.py` renders via Jsonnet binding, `task web:compare`). Full-repo review (PR #17): Windows check script hotkey with palette open, password manager paste not captured, Reveal/Edit Config open.
-
 ## Crash log, Report a Bug, review leftovers (2026-10-23), unverified
 
 Decision 035, plan §14: a panic hook appends to `crash.log` in
@@ -304,7 +300,7 @@ paste/Backspace/Ctrl+Z/recursion suppressed; 0% CPU when idle; off stops watcher
 ## Stock tickers (2026-12-30), CI-verified only
 
 Decision 049, plan §18, issue #45: `tickers` in `[settings]` (up to 3 symbols,
-edited under Settings > General) shows compact price cards over the empty root
+edited under Settings > Weather and stocks) shows compact price cards over the empty root
 list, sharing up to 3 card slots with Weather. Off, with no request, until a
 symbol is added. Quotes come from Yahoo Finance `v8/finance/chart` (`query1`,
 then `query2`) with `smolcast/<version>`, refreshed on summon past 60 s and
@@ -314,6 +310,10 @@ in the browser. `tests/tickers.rs` runs from seeded quotes on CI (`ticker-screen
 Windows check: 1–3 tickers with and without Weather in light, dark, high contrast
 and every theme; unknown symbol warning in Settings; offline/rate-limited stale
 age display; idle CPU 0 with tickers set.
+
+## Settings screen (2026-12-30), CI-verified only
+
+Plan §12.7: five sections with dividers, scrolling past 85% of the monitor with Save/Revert pinned; every resize re-centers in one `SetWindowPos` (`resize_centered`); a new ticker and the update status fade in, rising 4 pt. `tests/settings.rs` (`settings-screens`). Windows check: motion feel, wheel/touchpad scroll, Tab into hidden rows, 150/200%.
 
 ## Pending Windows checks
 

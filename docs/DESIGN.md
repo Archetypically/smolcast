@@ -72,9 +72,11 @@ large 760×544 points. Heights differ by whole rows (`theme::window_size`), so
 a larger palette shows more results: −1 row for small and +2 for large in
 every list. The emoji grid has 11, 12 or 15 columns. Text, rows and spacing do
 not change with it; `text_size` sets the fonts separately. The window grows to
-fit notices and the hotkey recovery UI
-and shrinks back when they go. The host measures content without the footer's
-bottom padding so that shrinking works.
+fit notices, the hotkey recovery UI and Settings, and shrinks back when they
+go, staying on its summon spot (centered, a third of the way down) for its new
+size. It stops at 85% of the monitor's height; Settings scrolls past that. The
+host measures content without the footer's bottom padding so that shrinking
+works.
 
 ## Themes
 
@@ -260,17 +262,24 @@ sizes and layout do not change with it, and monospace text keeps egui's font.
   "smolcast is installed", led by an accent check mark that draws itself once.
   Uninstall uses the same window. Enter and Esc only ever act as the footer's
   actions, never as a press of a focused checkbox or button.
-- **Settings form.** Sections (General, Palette, Clipboard; General's Updates
-  row pairs the daily-check checkbox with a "Check for updates" button, showing
-  a small spinner while checking or downloading and offering Install and Restart
-  and What's New when an update is available, or the Store notice when packaged;
-  Palette starts with Appearance, Theme and Mica opacity, a slider with its
-  number, plus a Reset button once set, disabled where Mica is off), each headed
-  by `theme::section_label` (the same small gray style as "Suggestions"). Labels
-  sit in a shared 112-point column so controls align across sections. Rows
-  are 6 points apart and sections 16 points apart. Short gray hints sit beside
-  controls. Save, Revert and the status are on the left of the bottom row, and
-  "Edit config file…" is on the right.
+- **Settings form.** Five sections: General (hotkey, startup, updates, web
+  search, keep state), Weather and stocks, Appearance (mode, theme, Mica
+  opacity, window and text size, font, reduce motion), Clipboard and Snippets.
+  Each is headed by its name in the strong text color, 2 points above body
+  size, with a dissolving
+  divider and 12 points either side between sections. Labels sit in a shared
+  112-point column so controls align across sections, and rows are 6 points
+  apart. Short gray hints sit beside controls. General's Updates row pairs the
+  daily-check checkbox with "Check for updates"; beside it a small spinner
+  shows while checking or downloading, then "smolcast … is the latest version"
+  or "smolcast … is available" with Install and Restart and What's New, or the
+  Store notice when packaged. Appearance's Mica opacity is a slider with its
+  number, plus a Reset button once set, disabled where Mica is off. The
+  sections scroll (a plain scroll area, not a row window: it is a form, not a
+  list) with a faint scroll handle at rest, and the control that takes the
+  focus scrolls into view. Under them, a
+  divider and the pinned bottom row: Save, Revert and the status on the left,
+  "Edit config file…" on the right.
 - **Key cap** (`theme::key_cap`). Small gray text on a rounded selection fill
   with a darker 1-point lower lip, like a physical key. It is painted at the
   text's size so centered layouts cannot stretch it. While its key is held,
@@ -304,6 +313,7 @@ and keys always act on final positions, and typing works from the first frame.
 | Emoji cell | The selected glyph lifts to 108% | 120 ms | ease out (cubic) |
 | Back button | The arrow leans 1.5 pt left on hover | 100 ms | linear |
 | Key cap | Lights up while its key is held | 60 ms | linear |
+| Settings line entering (a ticker just added, its lookup answer, the update check's status and answer) | Fades in and rises 4 pt | 150 ms | ease out (cubic) |
 | Setup window opens / closes | As summon and dismiss: content fades and scales 97% ↔ 100%, keys and clicks off while it fades out (Alt+F4 closes at once) | 160 / 90 ms | ease out / in |
 | Setup's Welcome, once per window | Four chunks (heading, text, rows, hint) each rise 8 pt and fade in, starting 0, 30, 60 and 100 ms after opening | 200 ms each | ease out (cubic) |
 | Setup's Done | The check mark draws itself along its stroke, 80 ms after the page arrives | 240 ms | ease out (cubic) |

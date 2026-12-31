@@ -165,6 +165,21 @@ jobs:
           name: ticker-screens
           path: ticker-screens/
           if-no-files-found: ignore
+      # Settings at the large window and text sizes (plan §12.7): the window
+      # stays on its summon spot as it grows and shrinks, and the sections
+      # scroll with the footer on screen. Pictures in both themes.
+      - name: Settings walk-through
+        timeout-minutes: 10
+        env:
+          SMOLCAST_SMOKE_DESKTOP: disposable
+        run: cargo test --locked --release --target x86_64-pc-windows-msvc --features app-folder-dlls --test settings -- --ignored --nocapture
+      - name: Upload the settings pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settings-screens
+          path: settings-screens/
+          if-no-files-found: ignore
       - name: Upload the failure screenshot
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

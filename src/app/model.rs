@@ -48,7 +48,7 @@ use super::motion;
 use super::notice::{Notice, NoticeStore, Severity, op};
 use super::report_view::ReportView;
 use super::script_view::ScriptView;
-use super::settings_view::{SettingsView, UpdateAction as SettingsUpdateAction};
+use super::settings_view::{Scrolled, SettingsView, UpdateAction as SettingsUpdateAction};
 use super::snippet_view::SnippetView;
 use super::theme;
 use super::ticker_cards::TickerCards;
@@ -321,6 +321,12 @@ pub struct AppModel {
     /// host could not resolve the window handle.
     palette_window: Option<PaletteWindow>,
     settings: SettingsView,
+    /// Height under Settings' scrolled sections last frame (its Save row,
+    /// notices, footer), so the sections scroll before the footer is pushed
+    /// out; and how much of them was out of view, which the window grows
+    /// to show (§12.7).
+    settings_below: f32,
+    settings_scrolled: Option<Scrolled>,
     about: AboutView,
     report: ReportView,
     /// The palette has held focus since it was shown; losing it afterwards
@@ -406,6 +412,8 @@ impl AppModel {
             force_show: force_visible,
             palette_window: None,
             settings: SettingsView::new(&config.settings, mica),
+            settings_below: theme::FOOTER_HEIGHT + 64.0,
+            settings_scrolled: None,
             about: AboutView::default(),
             report,
             had_focus: false,
@@ -535,7 +543,9 @@ impl AppModel {
     /// Render the palette. Painting runs through `&mut egui::Ui` because egui
     /// 0.36 panel APIs take a `Ui`, not a `Context`; the model still never
     /// mentions `eframe::Frame`. The host wraps this in the root panel.
-    /// Returns the slack padded above the footer (see `palette_ui`).
+    /// Returns how much taller the layout is than its natural content: the
+    /// slack padded above the footer, less what Settings scrolls out of view
+    /// (see `palette_ui`).
     pub fn ui(&mut self, ui: &mut egui::Ui) -> f32 {
         let now = Instant::now();
         if !self.presence.done(now) {
@@ -786,15 +796,15 @@ impl AppModel {
             CheckOutcome::Available(update) => self.update = Some(update),
             CheckOutcome::UpToDate => {
                 self.update = None;
-                if manual {
-                    self.notices.push(Notice::new(
-                        Severity::Info,
-                        op::UPDATE,
-                        format!(
-                            "smolcast {} is the latest version.",
-                            env!("CARGO_PKG_VERSION")
-                        ),
-                    ));
+                let note = format!(
+                    "smolcast {} is the latest version",
+                    env!("CARGO_PKG_VERSION")
+                );
+                if manual && self.visible && self.view == View::Settings {
+                    self.settings.up_to_date(note);
+                } else if manual {
+                    self.notices
+                        .push(Notice::new(Severity::Info, op::UPDATE, format!("{note}.")));
                 }
             }
             // An automatic check fails quietly and is retried later.
@@ -1428,10 +1438,12 @@ impl AppModel {
     }
 
     /// Raycast layout: search bar, divider, the view, then a footer action
-    /// bar pinned to the bottom. Returns the slack added above the footer so
-    /// the host can size the window to the natural content height.
+    /// bar pinned to the bottom. Returns the slack added above the footer,
+    /// less Settings' hidden overflow, so the host can size the window to the
+    /// natural content height.
     fn palette_ui(&mut self, ui: &mut egui::Ui) -> f32 {
         ui.set_min_width(440.0);
+        self.settings_scrolled = None;
         let spacing = ui.spacing().item_spacing.y;
         // Sections butt against their dividers; each restores the spacing.
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -1573,7 +1585,17 @@ impl AppModel {
         ui.add_space(slack);
         theme::divider(ui);
         self.footer_ui(ui, crumb);
-        slack
+        let Some(scrolled) = self.settings_scrolled.take() else {
+            return slack;
+        };
+        let below = ui.min_rect().bottom() - slack - scrolled.bottom;
+        if (below - self.settings_below).abs() >= 0.5 {
+            self.settings_below = below;
+            ui.ctx().request_repaint();
+        }
+        // Settings' hidden rows count as content, so the window grows to
+        // show them before it scrolls.
+        slack - scrolled.overflow
     }
 
     /// Slide the body in after moving to another view or form, deeper from
@@ -1839,20 +1861,24 @@ impl AppModel {
                 let update_status = self.update_status;
                 let available_update = self.update.as_ref();
                 let installed_apps = self.launcher.installed_apps();
-                theme::inset(ui, |ui| {
-                    self.settings.ui(
-                        ui,
-                        recording,
-                        city,
-                        &self.tickers,
-                        update_status,
-                        available_update,
-                        installed_apps,
-                    );
-                    if recording && let Some(hint) = &self.capture_hint {
-                        ui.label(RichText::new(hint).weak().small());
-                    }
-                });
+                // Room for the sections: down to the window's bottom, less
+                // what sat under them last frame.
+                let room = ui.ctx().content_rect().bottom() - ui.cursor().top();
+                let max_height = (room - self.settings_below).max(3.0 * theme::ROW_STRIDE);
+                let scrolled = self.settings.ui(
+                    ui,
+                    max_height,
+                    recording,
+                    city,
+                    &self.tickers,
+                    update_status,
+                    available_update,
+                    installed_apps,
+                );
+                self.settings_scrolled = Some(scrolled);
+                if recording && let Some(hint) = &self.capture_hint {
+                    theme::inset(ui, |ui| ui.label(RichText::new(hint).weak().small()));
+                }
                 if let Some(symbol) = self.settings.take_check_ticker() {
                     self.tickers.check_symbol(&symbol);
                 }

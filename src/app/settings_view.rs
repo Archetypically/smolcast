@@ -5,7 +5,9 @@
 //! are edited in the file itself.
 
 use std::path::Path;
+use std::time::{Duration, Instant};
 
+use egui::emath::TSTransform;
 use egui::{Key, Modifiers, RichText};
 use fuzzy_matcher::FuzzyMatcher;
 use fuzzy_matcher::skim::SkimMatcherV2;
@@ -17,11 +19,13 @@ use crate::core::config::{
     MIN_CLIPBOARD_ENTRIES, MIN_CLIPBOARD_ITEM_BYTES, PaletteSize, ReduceMotion, SearchEngine,
     Settings, TextSize, matches_ignored_app, matches_ignored_entry,
 };
+use crate::core::motion as timing;
 use crate::core::tickers::{self, MAX_TICKERS};
 use crate::core::update::Update;
 use crate::win::{hotkey, package};
 
 use super::model::UpdateStatus;
+use super::motion;
 use super::theme;
 use super::ticker_cards::{SymbolLookup, TickerCards};
 
@@ -78,12 +82,15 @@ pub struct SettingsView {
     close_snippet_apps: bool,
     /// Built-in supported apps formatted as picker options for Snippets.
     supported_snippet_apps: Vec<InstalledAppOption>,
-    /// Symbol being typed in Settings > General > Stock tickers.
-    ticker_input: String,
-    /// Inline format/duplicate error for `ticker_input`.
-    ticker_error: Option<String>,
-    /// Symbol just added in Settings, to check against Yahoo Finance immediately.
-    check_ticker: Option<String>,
+    ticker_form: TickerForm,
+    /// Jump back to the top on the next frame: the form was opened again.
+    scroll_to_top: bool,
+    /// What the update slot showed last frame (status, whether an update is
+    /// available), and when that last changed, for its fade.
+    update_seen: Option<(UpdateStatus, bool)>,
+    update_since: Option<Instant>,
+    /// "smolcast … is the latest version", after a check started here.
+    update_note: Option<String>,
 }
 
 impl SettingsView {
@@ -116,9 +123,11 @@ impl SettingsView {
             snippet_apps_open: false,
             close_snippet_apps: false,
             supported_snippet_apps,
-            ticker_input: String::new(),
-            ticker_error: None,
-            check_ticker: None,
+            ticker_form: TickerForm::default(),
+            scroll_to_top: true,
+            update_seen: None,
+            update_since: None,
+            update_note: None,
         }
     }
 
@@ -138,9 +147,11 @@ impl SettingsView {
         self.snippet_apps_search.clear();
         self.snippet_apps_open = false;
         self.close_snippet_apps = false;
-        self.ticker_input.clear();
-        self.ticker_error = None;
-        self.check_ticker = None;
+        self.ticker_form = TickerForm::default();
+        self.scroll_to_top = true;
+        self.update_seen = None;
+        self.update_since = None;
+        self.update_note = None;
         !std::mem::replace(&mut self.font_list_pending, true)
     }
 
@@ -240,7 +251,7 @@ impl SettingsView {
     }
 
     pub fn take_check_ticker(&mut self) -> Option<String> {
-        self.check_ticker.take()
+        self.ticker_form.check.take()
     }
 
     /// Ctrl+S saves.
@@ -271,11 +282,61 @@ impl SettingsView {
         }
     }
 
-    /// `weather_city` is the city whose weather shows, if any; the Weather
-    /// view edits it. `tickers` provides lookup state so unknown symbols say so
-    /// here. `installed_apps` backs the Clipboard ignored-apps picker.
+    /// The form: its sections scroll in at most `max_height` points, with
+    /// Save and Revert pinned under them. `weather_city` is the city whose
+    /// weather shows, if any; the Weather view edits it. `tickers` provides
+    /// lookup state so unknown symbols say so here. `installed_apps` backs the
+    /// Clipboard ignored-apps picker.
     #[allow(clippy::too_many_arguments)]
     pub fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        max_height: f32,
+        recording: bool,
+        weather_city: Option<&str>,
+        tickers: &TickerCards,
+        update_status: UpdateStatus,
+        available_update: Option<&Update>,
+        installed_apps: &[InstalledAppOption],
+    ) -> Scrolled {
+        self.track_update(update_status, available_update.is_some());
+        // egui's floating bar hides until hovered; keep a faint handle so a
+        // form cut off at the bottom reads as one that scrolls.
+        ui.spacing_mut().scroll.dormant_handle_opacity = 0.5;
+        let mut scroll = egui::ScrollArea::vertical()
+            .id_salt("settings")
+            .max_height(max_height)
+            .auto_shrink([false, true]);
+        if std::mem::take(&mut self.scroll_to_top) {
+            scroll = scroll.vertical_scroll_offset(0.0);
+        }
+        let output = scroll.show(ui, |ui| {
+            theme::inset(ui, |ui| {
+                self.sections_ui(
+                    ui,
+                    recording,
+                    weather_city,
+                    tickers,
+                    update_status,
+                    available_update,
+                    installed_apps,
+                );
+            });
+            scroll_to_focus(ui);
+        });
+        let scrolled = Scrolled {
+            bottom: output.inner_rect.bottom(),
+            overflow: (output.content_size.y - output.inner_rect.height()).max(0.0),
+        };
+        ui.add_space(SECTION_PAD);
+        theme::divider(ui);
+        ui.add_space(SECTION_PAD);
+        theme::inset(ui, |ui| self.actions_ui(ui));
+        scrolled
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn sections_ui(
         &mut self,
         ui: &mut egui::Ui,
         recording: bool,
@@ -288,8 +349,7 @@ impl SettingsView {
         let dirty = self.draft != self.saved;
         let draft = &mut self.draft;
 
-        theme::section_label(ui, "General");
-        form(ui, "general", |ui| {
+        section(ui, "General", true, |ui| {
             ui.label("Summon hotkey");
             ui.horizontal(|ui| {
                 ui.add_enabled(
@@ -320,6 +380,7 @@ impl SettingsView {
             if package::is_packaged() {
                 ui.label("The Microsoft Store keeps smolcast up to date");
             } else {
+                let since = self.update_since;
                 ui.vertical(|ui| {
                     ui.checkbox(
                         &mut draft.check_for_updates,
@@ -333,10 +394,8 @@ impl SettingsView {
                         if check.clicked() {
                             self.update_action = Some(UpdateAction::Check);
                         }
-                        match update_status {
-                            UpdateStatus::Checking => {
-                                theme::busy_small(ui, "Checking…");
-                            }
+                        entering(ui, since, |ui| match update_status {
+                            UpdateStatus::Checking => theme::busy_small(ui, "Checking…"),
                             UpdateStatus::Installing => {
                                 let label = match available_update {
                                     Some(u) => format!("Downloading smolcast {}…", u.version),
@@ -344,62 +403,35 @@ impl SettingsView {
                                 };
                                 theme::busy_small(ui, &label);
                             }
-                            UpdateStatus::Idle => {
-                                if let Some(update) = available_update {
+                            UpdateStatus::Idle => match (available_update, &self.update_note) {
+                                (Some(update), _) => {
                                     hint(ui, &format!("smolcast {} is available", update.version));
                                 }
-                            }
-                        }
+                                (None, Some(note)) => hint(ui, note),
+                                (None, None) => {}
+                            },
+                        });
                     });
                     if update_status == UpdateStatus::Idle && available_update.is_some() {
-                        ui.horizontal(|ui| {
-                            let install = ui
-                                .add_enabled(!dirty, egui::Button::new("Install and Restart"))
-                                .on_hover_text(
-                                    "Downloads the release from GitHub and restarts smolcast",
-                                )
-                                .on_disabled_hover_text("Save or revert your changes first");
-                            if install.clicked() {
-                                self.update_action = Some(UpdateAction::Install);
-                            }
-                            if ui.button("What's New").clicked() {
-                                self.update_action = Some(UpdateAction::OpenNotes);
-                            }
+                        entering(ui, since, |ui| {
+                            ui.horizontal(|ui| {
+                                let install = ui
+                                    .add_enabled(!dirty, egui::Button::new("Install and Restart"))
+                                    .on_hover_text(
+                                        "Downloads the release from GitHub and restarts smolcast",
+                                    )
+                                    .on_disabled_hover_text("Save or revert your changes first");
+                                if install.clicked() {
+                                    self.update_action = Some(UpdateAction::Install);
+                                }
+                                if ui.button("What's New").clicked() {
+                                    self.update_action = Some(UpdateAction::OpenNotes);
+                                }
+                            });
                         });
                     }
                 });
             }
-            ui.end_row();
-
-            ui.label("Weather");
-            ui.horizontal(|ui| {
-                let label = match weather_city {
-                    Some(_) => "Change…",
-                    None => "Add a city…",
-                };
-                let open = ui
-                    .add_enabled(!dirty, egui::Button::new(label))
-                    .on_disabled_hover_text("Save or revert your changes first");
-                if open.clicked() {
-                    self.open_weather = true;
-                }
-                hint(
-                    ui,
-                    weather_city.unwrap_or("off; smolcast asks for no weather"),
-                );
-            });
-            ui.end_row();
-
-            ui.label("Stock tickers");
-            tickers_editor(
-                ui,
-                &mut draft.tickers,
-                weather_city.is_some(),
-                tickers,
-                &mut self.ticker_input,
-                &mut self.ticker_error,
-                &mut self.check_ticker,
-            );
             ui.end_row();
 
             ui.label("Web search");
@@ -424,12 +456,47 @@ impl SettingsView {
                 });
                 ui.end_row();
             }
+
+            ui.label("Keep state");
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::DragValue::new(&mut draft.keep_state_secs)
+                        .range(0..=MAX_KEEP_STATE_SECS)
+                        .suffix(" s"),
+                );
+                hint(ui, "after dismissing; 0 always starts fresh");
+            });
+            ui.end_row();
         });
 
-        section_gap(ui);
-        theme::section_label(ui, "Palette");
-        form(ui, "palette", |ui| {
-            ui.label("Appearance");
+        section(ui, "Weather and stocks", false, |ui| {
+            ui.label("Weather");
+            ui.horizontal(|ui| {
+                let label = match weather_city {
+                    Some(_) => "Change…",
+                    None => "Add a city…",
+                };
+                let open = ui
+                    .add_enabled(!dirty, egui::Button::new(label))
+                    .on_disabled_hover_text("Save or revert your changes first");
+                if open.clicked() {
+                    self.open_weather = true;
+                }
+                hint(
+                    ui,
+                    weather_city.unwrap_or("off; smolcast asks for no weather"),
+                );
+            });
+            ui.end_row();
+
+            ui.label("Stock tickers");
+            self.ticker_form
+                .ui(ui, &mut draft.tickers, weather_city.is_some(), tickers);
+            ui.end_row();
+        });
+
+        section(ui, "Appearance", false, |ui| {
+            ui.label("Mode");
             choice(
                 ui,
                 "appearance",
@@ -504,22 +571,9 @@ impl SettingsView {
                 hint(ui, "fades only, no sliding or zooming");
             });
             ui.end_row();
-
-            ui.label("Keep state");
-            ui.horizontal(|ui| {
-                ui.add(
-                    egui::DragValue::new(&mut draft.keep_state_secs)
-                        .range(0..=MAX_KEEP_STATE_SECS)
-                        .suffix(" s"),
-                );
-                hint(ui, "after dismissing; 0 always starts fresh");
-            });
-            ui.end_row();
         });
 
-        section_gap(ui);
-        theme::section_label(ui, "Clipboard");
-        form(ui, "clipboard", |ui| {
+        section(ui, "Clipboard", false, |ui| {
             ui.label("History");
             ui.checkbox(&mut draft.clipboard_capture, "Record clipboard history");
             ui.end_row();
@@ -599,9 +653,7 @@ impl SettingsView {
             ui.end_row();
         });
 
-        section_gap(ui);
-        theme::section_label(ui, "Snippets");
-        form(ui, "snippets", |ui| {
+        section(ui, "Snippets", false, |ui| {
             ui.label("Expansion");
             ui.vertical(|ui| {
                 ui.checkbox(
@@ -631,9 +683,27 @@ impl SettingsView {
             );
             ui.end_row();
         });
+    }
 
-        section_gap(ui);
-        self.actions_ui(ui);
+    /// Start the update slot's fade when what it shows changes. A new check
+    /// drops the last one's answer.
+    fn track_update(&mut self, status: UpdateStatus, available: bool) {
+        let shown = Some((status, available));
+        if self.update_seen != shown {
+            if self.update_seen.is_some() {
+                self.update_since = Some(Instant::now());
+            }
+            if status == UpdateStatus::Checking {
+                self.update_note = None;
+            }
+            self.update_seen = shown;
+        }
+    }
+
+    /// A check started here found nothing newer; say so beside the button.
+    /// It lands with the change back to Idle, which starts its fade.
+    pub fn up_to_date(&mut self, note: String) {
+        self.update_note = Some(note);
     }
 
     /// Save and Revert with the form's status, then the config file link on
@@ -671,8 +741,7 @@ impl SettingsView {
             {
                 self.draft = self.saved.clone();
                 self.status = Status::Idle;
-                self.ticker_input.clear();
-                self.ticker_error = None;
+                self.ticker_form = TickerForm::default();
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
@@ -696,6 +765,67 @@ const COMBO_WIDTH: f32 = 240.0;
 const SIZE_COMBO_WIDTH: f32 = 120.0;
 /// Vertical gap between form rows.
 const ROW_GAP: f32 = 6.0;
+/// Space on each side of a divider between sections.
+const SECTION_PAD: f32 = theme::SECTION_GAP + theme::SPACING;
+
+/// Where the scrolled sections end and how much of them is out of view; the
+/// model sizes the window from these so it grows before it scrolls (§12.7).
+pub struct Scrolled {
+    pub bottom: f32,
+    pub overflow: f32,
+}
+
+/// A section: a divider unless it is the first, its title, then its rows.
+fn section(ui: &mut egui::Ui, title: &str, first: bool, add_rows: impl FnOnce(&mut egui::Ui)) {
+    if !first {
+        ui.add_space(SECTION_PAD);
+        theme::divider(ui);
+        ui.add_space(SECTION_PAD);
+    }
+    // A step above the row labels, so the title reads as the group's.
+    let size = egui::TextStyle::Body.resolve(ui.style()).size + 2.0;
+    ui.label(RichText::new(title).strong().size(size));
+    ui.add_space(theme::SPACING);
+    form(ui, title, add_rows);
+}
+
+/// Paint `add` fading in and rising into place since `since` (DESIGN.md,
+/// Motion); layout and input see its final place. Always wrapped, so widget
+/// ids stay the same whether or not it moves.
+fn entering<R>(
+    ui: &mut egui::Ui,
+    since: Option<Instant>,
+    add: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let t = since.map_or(1.0, |start| {
+        timing::progress_after(start, Duration::ZERO, timing::ENTER, Instant::now())
+    });
+    if t < 1.0 {
+        ui.ctx().request_repaint();
+    }
+    let (offset, opacity) = timing::reveal_look(t, timing::ENTER_RISE, motion::reduced(ui.ctx()));
+    let rise = TSTransform::from_translation(egui::vec2(0.0, offset));
+    ui.with_visual_transform(rise, |ui| {
+        ui.multiply_opacity(opacity);
+        add(ui)
+    })
+    .inner
+}
+
+/// Keep the control that just took the focus in view (Tab, or a click on a
+/// half-hidden one); egui scrolls only on request. Call at the end of the
+/// scrolled contents.
+fn scroll_to_focus(ui: &mut egui::Ui) {
+    let Some(id) = ui.memory(|m| m.focused()) else {
+        return;
+    };
+    if ui.memory(|m| m.had_focus_last_frame(id)) {
+        return;
+    }
+    if let Some(response) = ui.ctx().read_response(id) {
+        ui.scroll_to_rect(response.rect.expand(theme::SPACING), None);
+    }
+}
 
 /// A two-column section: labels on the left, controls on the right.
 fn form(ui: &mut egui::Ui, id: &str, add_rows: impl FnOnce(&mut egui::Ui)) {
@@ -704,10 +834,6 @@ fn form(ui: &mut egui::Ui, id: &str, add_rows: impl FnOnce(&mut egui::Ui)) {
         .min_col_width(LABEL_WIDTH)
         .spacing([theme::GUTTER as f32, ROW_GAP])
         .show(ui, add_rows);
-}
-
-fn section_gap(ui: &mut egui::Ui) {
-    ui.add_space(2.0 * theme::SECTION_GAP);
 }
 
 /// A gray note beside a setting; styled like a section label.
@@ -1086,91 +1212,145 @@ fn toggle_ignored_app(ignored: &mut Vec<String>, exe: &str, enabled: bool) {
     }
 }
 
-fn tickers_editor(
-    ui: &mut egui::Ui,
-    symbols: &mut Vec<String>,
-    has_weather: bool,
-    tickers: &TickerCards,
-    input: &mut String,
-    error: &mut Option<String>,
-    check_ticker: &mut Option<String>,
-) {
-    ui.vertical(|ui| {
-        if symbols.is_empty() {
-            hint(ui, "off; smolcast asks for no prices");
-        } else {
-            let mut remove = None;
-            for (idx, sym) in symbols.iter().enumerate() {
-                ui.horizontal(|ui| {
-                    ui.strong(sym);
-                    match tickers.lookup_status(sym) {
-                        SymbolLookup::Unknown => {
-                            ui.label(
-                                RichText::new("Unknown symbol")
-                                    .color(theme::WARNING)
-                                    .small(),
-                            );
+/// The Stock tickers row: one line per symbol with its lookup, then a field
+/// to add another.
+#[derive(Default)]
+struct TickerForm {
+    /// The symbol being typed.
+    input: String,
+    /// Format or duplicate error for `input`.
+    error: Option<String>,
+    /// A symbol just added, to check against Yahoo Finance at once.
+    check: Option<String>,
+    /// The symbol added last, for its entrance.
+    added: Option<Added>,
+}
+
+struct Added {
+    symbol: String,
+    at: Instant,
+    /// When its lookup finished, so the answer fades in after "checking…".
+    looked_up: Option<Instant>,
+}
+
+impl TickerForm {
+    fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        symbols: &mut Vec<String>,
+        has_weather: bool,
+        tickers: &TickerCards,
+    ) {
+        ui.vertical(|ui| {
+            if symbols.is_empty() {
+                hint(ui, "off; smolcast asks for no prices");
+            } else {
+                let mut remove = None;
+                for (idx, sym) in symbols.iter().enumerate() {
+                    let lookup = tickers.lookup_status(sym);
+                    let added = self.added.as_mut().filter(|a| a.symbol == *sym);
+                    let (row_since, answer_since) = match added {
+                        Some(added) => {
+                            if added.looked_up.is_none()
+                                && matches!(
+                                    lookup,
+                                    SymbolLookup::Unknown
+                                        | SymbolLookup::Known(_)
+                                        | SymbolLookup::Error(_)
+                                )
+                            {
+                                added.looked_up = Some(Instant::now());
+                            }
+                            (Some(added.at), added.looked_up)
                         }
-                        SymbolLookup::Loading => hint(ui, "checking…"),
-                        SymbolLookup::Known(Some(name)) => {
-                            ui.add(egui::Label::new(RichText::new(name).weak().small()).truncate());
-                        }
-                        SymbolLookup::Error(err) => {
-                            ui.add(egui::Label::new(RichText::new(err).weak().small()).truncate());
-                        }
-                        SymbolLookup::Known(None) | SymbolLookup::Idle => {}
-                    }
-                    if ui
-                        .small_button("×")
-                        .on_hover_text(format!("Remove {sym}"))
-                        .clicked()
-                    {
-                        remove = Some(idx);
-                    }
+                        None => (None, None),
+                    };
+                    entering(ui, row_since, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.strong(sym);
+                            entering(ui, answer_since, |ui| lookup_ui(ui, lookup));
+                            if ui
+                                .small_button("×")
+                                .on_hover_text(format!("Remove {sym}"))
+                                .clicked()
+                            {
+                                remove = Some(idx);
+                            }
+                        });
+                    });
+                }
+                if let Some(idx) = remove {
+                    symbols.remove(idx);
+                    self.error = None;
+                }
+            }
+
+            if symbols.len() < MAX_TICKERS {
+                ui.horizontal(|ui| self.add_ui(ui, symbols));
+            }
+
+            if let Some(err) = self.error.as_deref() {
+                ui.label(RichText::new(err).color(theme::ERROR).small());
+            } else if has_weather && symbols.len() >= MAX_TICKERS {
+                hint(ui, "weather uses 1 of 3 card slots; the first 2 show");
+            }
+        });
+    }
+
+    fn add_ui(&mut self, ui: &mut egui::Ui, symbols: &mut Vec<String>) {
+        let input = &mut self.input;
+        let edit = ui.add(
+            egui::TextEdit::singleline(input)
+                .desired_width(110.0)
+                .hint_text("AAPL"),
+        );
+        let enter = edit.lost_focus()
+            && ui.input(|i| i.key_pressed(Key::Enter))
+            && !input.trim().is_empty();
+        if edit.changed() {
+            self.error = None;
+        }
+        let clicked = ui
+            .add_enabled(!input.trim().is_empty(), egui::Button::new("Add"))
+            .clicked();
+        if enter || clicked {
+            let normalized = tickers::normalize_symbol(input);
+            if let Some(problem) = tickers::symbol_problem(&normalized) {
+                self.error = Some(problem);
+            } else if symbols.iter().any(|s| s.eq_ignore_ascii_case(&normalized)) {
+                self.error = Some(format!("{normalized} is already listed"));
+            } else {
+                symbols.push(normalized.clone());
+                self.added = Some(Added {
+                    symbol: normalized.clone(),
+                    at: Instant::now(),
+                    looked_up: None,
                 });
+                self.check = Some(normalized);
+                input.clear();
+                self.error = None;
             }
-            if let Some(idx) = remove {
-                symbols.remove(idx);
-                *error = None;
-            }
         }
+    }
+}
 
-        if symbols.len() < MAX_TICKERS {
-            ui.horizontal(|ui| {
-                let edit = ui.add(
-                    egui::TextEdit::singleline(input)
-                        .desired_width(110.0)
-                        .hint_text("AAPL"),
-                );
-                let enter = edit.lost_focus()
-                    && ui.input(|i| i.key_pressed(Key::Enter))
-                    && !input.trim().is_empty();
-                if edit.changed() {
-                    *error = None;
-                }
-                let clicked = ui
-                    .add_enabled(!input.trim().is_empty(), egui::Button::new("Add"))
-                    .clicked();
-                if enter || clicked {
-                    let normalized = tickers::normalize_symbol(input);
-                    if let Some(problem) = tickers::symbol_problem(&normalized) {
-                        *error = Some(problem);
-                    } else if symbols.iter().any(|s| s.eq_ignore_ascii_case(&normalized)) {
-                        *error = Some(format!("{normalized} is already listed"));
-                    } else {
-                        symbols.push(normalized.clone());
-                        *check_ticker = Some(normalized);
-                        input.clear();
-                        *error = None;
-                    }
-                }
-            });
+/// What the lookup found for a symbol, beside it.
+fn lookup_ui(ui: &mut egui::Ui, lookup: SymbolLookup<'_>) {
+    match lookup {
+        SymbolLookup::Unknown => {
+            ui.label(
+                RichText::new("Unknown symbol")
+                    .color(theme::WARNING)
+                    .small(),
+            );
         }
-
-        if let Some(err) = error.as_deref() {
-            ui.label(RichText::new(err).color(theme::ERROR).small());
-        } else if has_weather && symbols.len() >= MAX_TICKERS {
-            hint(ui, "weather uses 1 of 3 card slots; the first 2 show");
+        SymbolLookup::Loading => theme::busy_small(ui, "checking…"),
+        SymbolLookup::Known(Some(name)) => {
+            ui.add(egui::Label::new(RichText::new(name).weak().small()).truncate());
         }
-    });
+        SymbolLookup::Error(err) => {
+            ui.add(egui::Label::new(RichText::new(err).weak().small()).truncate());
+        }
+        SymbolLookup::Known(None) | SymbolLookup::Idle => {}
+    }
 }

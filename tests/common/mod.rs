@@ -163,6 +163,10 @@ impl Window {
         self.picture(picture);
     }
 
+    pub fn hwnd(&self) -> HWND {
+        self.hwnd
+    }
+
     pub fn exited(&self) -> bool {
         self.child.borrow_mut().try_wait().unwrap().is_some()
     }
