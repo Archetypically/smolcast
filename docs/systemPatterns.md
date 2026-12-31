@@ -1704,8 +1704,12 @@ scale. The size is predicted at the target monitor's effective DPI; if winit's
 Dismissal and height (2026-09-25): losing focus hides the palette once it has
 held focus since the show, except while a paste awaits its write receipt (the
 receipt then reports "focus moved" and the next frame hides). The window height
-grows to fit its content (notices, hotkey recovery UI), never below the 640×460
-base and never above 85% of the monitor height.
+grows to fit its content (notices, hotkey recovery UI, Settings), never below
+the base for `palette_size` and never above 85% of the monitor height; past
+that, Settings' sections scroll with Save, Revert and the footer in view. Every
+resize (that growth, or a new `palette_size`) moves and sizes the window in one
+`SetWindowPos`, at `palette_origin` for its new size on the monitor it is on,
+so it stays where a summon would put it (2026-12-30).
 
 Login registration (2026-09-25, `win/autostart.rs`): `start_at_login` is the
 source of truth for the value `smolcast` under `HKCU\...\CurrentVersion\Run`.

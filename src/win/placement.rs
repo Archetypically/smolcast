@@ -1,6 +1,6 @@
 //! Palette placement on summon (plan §12.7): move the hidden palette onto the
 //! monitor under the cursor, centered in its work area and raised above center,
-//! before it becomes visible.
+//! before it becomes visible. A resize keeps it on that spot for its new size.
 //!
 //! Positioning uses physical pixels through `SetWindowPos` rather than egui's
 //! `OuterPosition`, which converts points with the scale factor of the monitor
@@ -20,12 +20,13 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
 use windows::Win32::Graphics::Gdi::{
-    GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+    GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint,
+    MonitorFromWindow,
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetCursorPos, GetWindowRect, IsWindowVisible, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
-    SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, ShowWindow,
+    GetClientRect, GetCursorPos, GetWindowRect, IsWindowVisible, SW_HIDE, SW_SHOWNOACTIVATE,
+    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, ShowWindow,
 };
 use windows::core::BOOL;
 
@@ -124,12 +125,7 @@ impl PaletteWindow {
         let mut cursor = POINT::default();
         unsafe { GetCursorPos(&mut cursor) }.ok()?;
         let monitor = unsafe { MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST) };
-        let mut info = MONITORINFO {
-            cbSize: size_of::<MONITORINFO>() as u32,
-            ..Default::default()
-        };
-        unsafe { GetMonitorInfoW(monitor, &mut info) }.ok().ok()?;
-        let work = to_rect(info.rcWork);
+        let work = work_area(monitor)?;
 
         let (mut dpi_x, mut dpi_y) = (0u32, 0u32);
         unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) }.ok()?;
@@ -147,6 +143,37 @@ impl PaletteWindow {
             self.move_to(palette_origin(work, placed.width(), placed.height()))?;
         }
         Some(())
+    }
+
+    /// Give the client area `width`×`height` physical pixels and keep the
+    /// window at its summon spot on the monitor it is on, in one move, so a
+    /// palette that grows or changes shape stays centered. Returns false when
+    /// a query or the move failed.
+    pub fn resize_centered(&self, width: i32, height: i32) -> bool {
+        self.try_resize_centered(width, height).is_some()
+    }
+
+    fn try_resize_centered(&self, width: i32, height: i32) -> Option<()> {
+        let outer = self.window_rect()?;
+        let mut client = RECT::default();
+        unsafe { GetClientRect(self.hwnd(), &mut client) }.ok()?;
+        // Any frame around the client area keeps its size.
+        let width = width + outer.width() - (client.right - client.left);
+        let height = height + outer.height() - (client.bottom - client.top);
+        let monitor = unsafe { MonitorFromWindow(self.hwnd(), MONITOR_DEFAULTTONEAREST) };
+        let (x, y) = palette_origin(work_area(monitor)?, width, height);
+        unsafe {
+            SetWindowPos(
+                self.hwnd(),
+                None,
+                x,
+                y,
+                width,
+                height,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            )
+        }
+        .ok()
     }
 
     fn window_rect(&self) -> Option<Rect> {
@@ -169,6 +196,15 @@ impl PaletteWindow {
         }
         .ok()
     }
+}
+
+fn work_area(monitor: HMONITOR) -> Option<Rect> {
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    unsafe { GetMonitorInfoW(monitor, &mut info) }.ok().ok()?;
+    Some(to_rect(info.rcWork))
 }
 
 fn to_rect(rect: RECT) -> Rect {
