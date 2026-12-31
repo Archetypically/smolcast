@@ -811,7 +811,7 @@ fn reveal<R>(
     if t < 1.0 {
         ui.ctx().request_repaint();
     }
-    let (offset, opacity) = timing::reveal_look(t, motion::reduced(ui.ctx()));
+    let (offset, opacity) = timing::reveal_look(t, timing::REVEAL_RISE, motion::reduced(ui.ctx()));
     let rise = TSTransform::from_translation(egui::vec2(0.0, offset));
     ui.with_visual_transform(rise, |ui| {
         ui.multiply_opacity(opacity);

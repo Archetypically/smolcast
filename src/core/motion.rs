@@ -17,6 +17,9 @@ pub const GLIDE_SECS: f32 = 0.08;
 pub const POP_SECS: f32 = 0.12;
 /// The back arrow leaning toward the pointer, in seconds.
 pub const LEAN_SECS: f32 = 0.10;
+/// Something new in a form fading in and rising into place: a stock ticker
+/// just added, a status line beside a button, a lookup's answer.
+pub const ENTER: Duration = Duration::from_millis(150);
 /// A chunk of setup's welcome page rising into place (plan §16). An
 /// entrance seen once per install, so it may run longer than a reaction.
 pub const REVEAL: Duration = Duration::from_millis(200);
@@ -130,12 +133,17 @@ pub fn progress_after(start: Instant, delay: Duration, duration: Duration, now: 
     (elapsed.as_secs_f32() / duration.as_secs_f32()).min(1.0)
 }
 
-/// Vertical offset (in points) and opacity of a chunk rising into place at
-/// linear progress `t`. Reduced motion keeps the fade and drops the rise.
-pub fn reveal_look(t: f32, reduced: bool) -> (f32, f32) {
-    const RISE: f32 = 8.0;
+/// How far a setup welcome chunk rises, in points.
+pub const REVEAL_RISE: f32 = 8.0;
+/// How far a Settings line rises as it enters ([`ENTER`]): a text swap's.
+pub const ENTER_RISE: f32 = 4.0;
+
+/// Vertical offset (in points) and opacity of something rising `rise`
+/// points into place at linear progress `t`. Reduced motion keeps the fade
+/// and drops the rise.
+pub fn reveal_look(t: f32, rise: f32, reduced: bool) -> (f32, f32) {
     let eased = ease_out(t);
-    let offset = if reduced { 0.0 } else { RISE * (1.0 - eased) };
+    let offset = if reduced { 0.0 } else { rise * (1.0 - eased) };
     (offset, eased)
 }
 
@@ -213,8 +221,8 @@ mod tests {
         assert_eq!(progress_after(t0, ms(100), ms(200), t0 + ms(50)), 0.0);
         assert!((progress_after(t0, ms(100), ms(200), t0 + ms(200)) - 0.5).abs() < 1e-3);
         assert_eq!(progress_after(t0, ms(100), ms(200), t0 + ms(900)), 1.0);
-        assert_eq!(reveal_look(1.0, false), (0.0, 1.0));
-        assert!(reveal_look(0.0, false).0 > 0.0);
-        assert_eq!(reveal_look(0.0, true), (0.0, 0.0));
+        assert_eq!(reveal_look(1.0, REVEAL_RISE, false), (0.0, 1.0));
+        assert!(reveal_look(0.0, REVEAL_RISE, false).0 > 0.0);
+        assert_eq!(reveal_look(0.0, REVEAL_RISE, true), (0.0, 0.0));
     }
 }
